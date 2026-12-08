@@ -27,7 +27,7 @@ spec:
         #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
         #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v3.memoryleak
         #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v4.latency
-        image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v1.stable
+        image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
         imagePullPolicy: Always
         ports:
         - name: http
