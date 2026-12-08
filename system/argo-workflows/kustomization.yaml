@@ -3,3 +3,4 @@ kind: Kustomization
 
 resources:
   - argo-workflows-helm-app.yaml
+  - scc-binding.yaml
