@@ -134,6 +134,15 @@ Update the `EgressFirewall` in [`sandbox-namespace.yaml`](system/remediation-age
 
 The bootstrap script applies the selected Argo CD resources, then configures Vault with credentials unless `--skip-vault` is set. It prompts for the analysis API key and GitHub token upfront. Export `LLM_API_KEY` before running it to enable the coding agent in sandbox runs.
 
+Credentials can come from 1Password so they never sit in a plaintext file. Copy the example file and adjust the item references for your vault:
+
+```shell
+cp .env.op.example .env.op
+op run --env-file=.env.op -- ./bootstrap/bootstrap.java
+```
+
+`op run` resolves each `op://vault/item/field` reference and injects the values as environment variables for that one process. The file holds references, not secrets, so it can be committed. The same command with `--vault-only` repopulates Vault after its pod restarts, which matters because the demo Vault runs in dev mode with in-memory storage.
+
 If the cluster does not already have Argo CD:
 
 ```shell
