@@ -1,8 +1,3 @@
-# Argo Workflows, installed from the upstream Helm chart.
-#
-# This is the CI backbone. Workflows call the analysis agent over HTTP, so the
-# pipeline itself stays CI-agnostic: swapping in Tekton or GitHub Actions means
-# rewriting these templates against the same endpoints.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -28,8 +23,6 @@ spec:
               cpu: 500m
         server:
           enabled: true
-          # Single-user demo install: no SSO, the server service account
-          # authorizes requests. Put real auth in front before exposing it.
           authMode: server
           resources:
             requests:
