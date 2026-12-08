@@ -254,7 +254,7 @@ public class bootstrap implements Callable<Integer> {
 
     private String githubRepo() {
         // the repo this bootstrap lives in; override for forks
-        return System.getenv().getOrDefault("GITHUB_REPO", "kdubois/progressive-delivery");
+        return System.getenv().getOrDefault("GITHUB_REPO", "cloud-native-dark-factory/dark-factory-gitops");
     }
 
     /** Runs a command and returns its stdout, failing on a non-zero exit. */

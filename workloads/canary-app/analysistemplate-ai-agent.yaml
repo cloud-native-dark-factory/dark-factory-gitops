@@ -28,7 +28,7 @@ spec:
             stableLabel: role=stable
             canaryLabel: role=canary
             # Optional: Create GitHub issues on failures
-            githubUrl: https://github.com/kdubois/progressive-delivery
+            githubUrl: https://github.com/cloud-native-dark-factory/dark-factory-gitops
             baseBranch: main
             # Optional: Additional context for AI analysis
             extraPrompt: "Ignore color changes. Consider LoadBalancerNegNotReady a temporary condition."

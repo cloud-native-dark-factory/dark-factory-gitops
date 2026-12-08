@@ -138,14 +138,14 @@ to repoint it. Manual repair:
 oc patch cm argocd-cm -n openshift-gitops -p '{"data":{"timeout.reconciliation":"15s"}}'
 oc rollout restart statefulset/openshift-gitops-application-controller -n openshift-gitops
 
-# webhook (find the id first: gh api repos/kdubois/progressive-delivery/hooks)
+# webhook (find the id first: gh api repos/cloud-native-dark-factory/dark-factory-gitops/hooks)
 SECRET=$(oc get secret argocd-secret -n openshift-gitops -o jsonpath='{.data.webhook\.github\.secret}' | base64 -d)
 ROUTE=$(oc get route openshift-gitops-server -n openshift-gitops -o jsonpath='{.spec.host}')
-gh api -X PATCH repos/kdubois/progressive-delivery/hooks/<id> \
+gh api -X PATCH repos/cloud-native-dark-factory/dark-factory-gitops/hooks/<id> \
   -f "config[url]=https://${ROUTE}/api/webhook" -f "config[secret]=${SECRET}"
 ```
 
-Verify deliveries with `gh api repos/kdubois/progressive-delivery/hooks/<id>/deliveries`
+Verify deliveries with `gh api repos/cloud-native-dark-factory/dark-factory-gitops/hooks/<id>/deliveries`
 (`status_code` 200 and `status` OK).
 
 ## Verifying the Stack
