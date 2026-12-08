@@ -49,13 +49,13 @@ metadata:
   name: remediation-agent-config
   namespace: openshift-gitops
 data:
-  REMEDIATION_SANDBOX_IMAGE: ghcr.io/kdubois/remediation-sandbox:opencode
+  REMEDIATION_SANDBOX_IMAGE: ghcr.io/cloud-native-dark-factory/remediation-sandbox:opencode
   REMEDIATION_SANDBOX_CODING_AGENT: opencode
   REMEDIATION_SANDBOX_MODEL: rits/zai-org/glm-5-3
   REMEDIATION_SANDBOX_LLM_BASE_URL: https://api.enmaas.devshift.net/v1
   REMEDIATION_SANDBOX_NAMESPACE: remediation
   REMEDIATION_SANDBOX_KEEP_FAILED: "true"
-  REMEDIATION_ALLOWED_REPOS: https://github.com/kdubois/argo-rollouts-aiops-dashboard
+  REMEDIATION_ALLOWED_REPOS: https://github.com/cloud-native-dark-factory/dark-factory-dashboard
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -77,7 +77,7 @@ spec:
       serviceAccountName: remediation-agent
       containers:
         - name: agent
-          image: ghcr.io/kdubois/remediation-agent:main
+          image: ghcr.io/cloud-native-dark-factory/remediation-agent:main
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

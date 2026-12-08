@@ -126,7 +126,7 @@ data:
 
 Set `ANALYSIS_SECOND_OPINION_MODEL` and `ANALYSIS_SECOND_OPINION_BASE_URL` in the same ConfigMap if escalation is needed. An empty second-opinion model disables that tier; its API key falls back to the analysis key.
 
-Configure the sandbox model, endpoint, image, coding agent, and `REMEDIATION_ALLOWED_REPOS` in [`system/remediation-agent/remediation-agent.yaml`](system/remediation-agent/remediation-agent.yaml). Match the AnalysisTemplate's `githubUrl` and `baseBranch` to the repository being fixed. The checked-in template and allow-list target the Quarkus demo repository, `kdubois/argo-rollouts-aiops-dashboard`. When using a fork, update both URLs and the demo CI workflow that opens manifest PRs in this repository.
+Configure the sandbox model, endpoint, image, coding agent, and `REMEDIATION_ALLOWED_REPOS` in [`system/remediation-agent/remediation-agent.yaml`](system/remediation-agent/remediation-agent.yaml). Match the AnalysisTemplate's `githubUrl` and `baseBranch` to the repository being fixed. The checked-in template and allow-list target the Quarkus demo repository, `cloud-native-dark-factory/dark-factory-dashboard`. When using a fork, update both URLs and the demo CI workflow that opens manifest PRs in this repository.
 
 Update the `EgressFirewall` in [`sandbox-namespace.yaml`](system/remediation-agent/sandbox-namespace.yaml) for your LLM endpoint and cluster DNS address. Its checked-in `172.30.0.10/32` DNS rule is cluster-specific. The reference sandbox image includes the demo's Java/Maven toolchain and cached dependencies; other repositories may need a different image and test command.
 
@@ -288,7 +288,7 @@ The ApplicationSet deploys `workloads/quarkus-rollouts-demo/` directly, so editi
 ```shell
 # workloads/quarkus-rollouts-demo/base/rollout.yaml
 # Comment the currently active stable-<commit> image line, then enable:
-image: ghcr.io/kdubois/argo-rollouts-quarkus-demo:v2.nullpointer
+image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
 ```
 
 ```shell
@@ -437,14 +437,14 @@ The bootstrap script and manifests target OpenShift. The following components ne
 - Install Vault Secrets Operator with Helm, or remove the Vault integration and manage plain Secrets as described above.
 - Replace the OpenShift `EgressFirewall` with a DNS-aware egress policy supported by the cluster network, and adapt the DNS allow rule to the cluster.
 
-The service deployments, AnalysisTemplates, and Sandbox resources can then use the corresponding upstream controllers. If renaming namespaces, update service URLs, RBAC bindings, Vault authentication, and sandbox configuration together. The [remediation service's standalone manifests](https://github.com/kdubois/remediation-agent/tree/main/deployment) provide a plain Kubernetes starting point.
+The service deployments, AnalysisTemplates, and Sandbox resources can then use the corresponding upstream controllers. If renaming namespaces, update service URLs, RBAC bindings, Vault authentication, and sandbox configuration together. The [remediation service's standalone manifests](https://github.com/cloud-native-dark-factory/sandbox-coding-agent/tree/main/deployment) provide a plain Kubernetes starting point.
 
 ## Additional resources
 
-- [Argo Rollouts plugin README](https://github.com/kdubois/rollouts-plugin-metric-ai)
-- [Kubernetes agent README](https://github.com/kdubois/kubernetes-aiops-agent)
-- [Remediation agent README](https://github.com/kdubois/remediation-agent)
-- [Quarkus demo README](https://github.com/kdubois/argo-rollouts-aiops-dashboard)
+- [Argo Rollouts plugin README](https://github.com/argoproj-labs/rollouts-plugin-metric-ai)
+- [Kubernetes agent README](https://github.com/cloud-native-dark-factory/kubernetes-aiops-agent)
+- [Sandbox coding agent README](https://github.com/cloud-native-dark-factory/sandbox-coding-agent)
+- [Dark factory dashboard README](https://github.com/cloud-native-dark-factory/dark-factory-dashboard)
 - [Agent Sandbox](https://github.com/kubernetes-sigs/agent-sandbox)
 - [Argo Rollouts documentation](https://argoproj.github.io/argo-rollouts/)
 - [OpenShift GitOps documentation](https://docs.openshift.com/gitops/)

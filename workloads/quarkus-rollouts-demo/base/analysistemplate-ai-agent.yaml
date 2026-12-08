@@ -29,7 +29,7 @@ spec:
             canaryLabel: role=canary
             # Optional: repository URL forwarded to the remediation agent,
             # which opens a PR for a code bug or an issue for an operational problem
-            githubUrl: https://github.com/kdubois/argo-rollouts-aiops-dashboard
+            githubUrl: https://github.com/cloud-native-dark-factory/dark-factory-dashboard
             baseBranch: main
             # Optional: Additional context for AI analysis
             extraPrompt: "Ignore color changes."
