@@ -46,6 +46,13 @@ spec:
       enabled: false
     route:
       enabled: false
+  # Fast syncs for live demos: Argo CD's default 3-minute git poll is too slow
+  # to show a push landing on stage. The GitHub webhook (configured by the
+  # bootstrap) makes pushes immediate; this shorter poll is the fallback when
+  # the webhook is unavailable, for example with a fine-grained token that
+  # cannot manage repository hooks.
+  extraConfig:
+    timeout.reconciliation: 15s
   initialSSHKnownHosts: {}
   sso:
     dex:
