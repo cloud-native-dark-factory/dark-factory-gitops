@@ -1,12 +1,14 @@
-# Agent Instructions — progressive-delivery
+# Agent Instructions: dark-factory-gitops
 
-GitOps manifests for the full AI-powered progressive delivery stack on OpenShift. Managed by Argo CD — never patch cluster resources directly. All changes go through Git; Argo CD syncs them to the cluster.
+Repository: `cloud-native-dark-factory/dark-factory-gitops` (local workspace directory `progressive-delivery/`).
+
+GitOps manifests for the AI-powered dark factory and progressive delivery stack on OpenShift 4.22. Managed by Argo CD: never patch cluster resources directly. All changes go through Git and Argo CD syncs them to the cluster.
 
 Do not create summary or migration documents. Update manifests and documentation in place.
 
 ## Stack
 
-OpenShift 4.20+, Argo CD (OpenShift GitOps operator), Argo Rollouts + `rollouts-plugin-metric-ai`, Kustomize, JBang scripts.
+Red Hat OpenShift 4.22, Argo CD (Red Hat OpenShift GitOps operator), Argo Rollouts + `rollouts-plugin-metric-ai` + Gateway API (`argoproj-labs/gatewayAPI`), Argo Workflows (KubeCon overlay) / Red Hat OpenShift Pipelines on Tekton (Red Hat Summit overlay), Kustomize, JBang scripts.
 
 ## Project Layout
 
@@ -37,6 +39,7 @@ system/
     sandbox-namespace.yaml           # Namespace and SCC for sandbox pods
     vault-secrets.yaml               # GitHub token and model key from Vault
   agent-sandbox/                     # Sandboxed containers operator subscription
+  argo-workflows/                    # Upstream Argo Workflows Helm app + nonroot-v2 SCC binding
   vault-server/
     vault-helm-app.yaml              # ArgoCD Application — deploys Vault via Helm chart (dev mode)
   vault-secrets-operator/
@@ -61,8 +64,10 @@ workloads/
 
 | Namespace | Contents |
 |---|---|
-| `openshift-gitops` | Argo CD, Argo Rollouts controller + plugin, kubernetes-agent, remediation-agent |
-| `quarkus-demo` | Demo application pods (stable + canary) |
+| `openshift-gitops` | Argo CD, Argo Rollouts controller + plugins, kubernetes-agent, remediation-agent, Ollaya decision service |
+| `argo` | Argo Workflows controller and server |
+| `quarkus-demo` | Demo application pods (stable, canary, experiment) |
+| `remediation` | Isolated Sandbox pods created by remediation-agent |
 
 ## Initial Deployment
 
