@@ -8,4 +8,6 @@ spec:
     metric:
       - name: argoproj-labs/metric-ai
         location: https://github.com/argoproj-labs/rollouts-plugin-metric-ai/releases/download/v1.9.2/rollouts-plugin-metric-ai-linux-amd64
-    trafficManagement: []
+    trafficManagement:
+      - name: argoproj-labs/gatewayAPI
+        location: https://github.com/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi/releases/download/v0.18.0/gatewayapi-plugin-linux-amd64

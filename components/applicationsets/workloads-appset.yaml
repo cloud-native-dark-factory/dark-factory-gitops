@@ -14,13 +14,18 @@ spec:
     metadata:
       name: '{{path.basename}}'
     spec:
-      # The uncertainty gate patches spec.paused on the rollout at runtime;
-      # selfHeal must not revert that pause back to the git state.
+      # The uncertainty gate patches spec.paused on the rollout at runtime, and
+      # argoproj-labs/gatewayAPI updates HTTPRoute weights and experiment
+      # backends; selfHeal must not revert either change back to git state.
       ignoreDifferences:
       - group: argoproj.io
         kind: Rollout
         jsonPointers:
         - /spec/paused
+      - group: gateway.networking.k8s.io
+        kind: HTTPRoute
+        jqPathExpressions:
+        - .spec.rules
       project: workloads
       syncPolicy:
         automated:
@@ -28,6 +33,7 @@ spec:
           selfHeal: true
         syncOptions:
         - ApplyOutOfSyncOnly=true
+        - RespectIgnoreDifferences=true
         retry:
           limit: 15
           backoff:

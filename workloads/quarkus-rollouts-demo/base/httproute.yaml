@@ -1,0 +1,17 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: quarkus-demo
+  namespace: quarkus-demo
+spec:
+  parentRefs:
+  - name: dark-factory-gateway
+    namespace: openshift-ingress
+  rules:
+  - backendRefs:
+    - name: quarkus-demo-stable
+      port: 80
+      weight: 100
+    - name: quarkus-demo-canary
+      port: 80
+      weight: 0

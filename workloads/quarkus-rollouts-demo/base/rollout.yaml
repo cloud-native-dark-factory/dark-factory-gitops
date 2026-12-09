@@ -22,12 +22,11 @@ spec:
         # v1–v4 are rebuilt from the demo repo's main on every push.
         # The active line below is the deployed build: CI's manifest PR swaps it
         # on every demo-repo merge and returns any active scenario to this menu.
-        #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:main
-        image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v1.stable
-        #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
-        #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v3.memoryleak
-        #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v4.latency
-        #image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
+        #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:main
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v1.stable
+        #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v2.nullpointer
+        #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v3.memoryleak
+        #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v4.latency
         imagePullPolicy: Always
         ports:
         - name: http
@@ -68,9 +67,9 @@ spec:
       stableService: quarkus-demo-stable
       trafficRouting:
         plugins:
-          argoproj-labs/openshift:
-            routes:
-            - quarkus-demo
+          argoproj-labs/gatewayAPI:
+            httpRoute: quarkus-demo
+            namespace: quarkus-demo
       steps:
       - setWeight: 10
       - pause: { duration: 10s } # canary serves 10% traffic; first AI analysis fires here (5s initial delay)

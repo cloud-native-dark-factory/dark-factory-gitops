@@ -11,4 +11,4 @@ spec:
     spec:
       containers:
       - name: quarkus-demo
-        image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v2.nullpointer
