@@ -10,6 +10,7 @@ spec:
       revision: main
       directories:
       - path: system/kubernetes-agent
+      - path: system/gateway-api
       - path: system/progressive-delivery-controller
       - path: system/gitops-controller-existing-argocd
       - path: system/vault-server

@@ -7,13 +7,4 @@ resources:
   - rolloutmanager.yaml
   - cert-cm.yaml
   - namespace-role.yaml
-
-patches:
-  # Use strategic merge patch to fix RolloutManager bug
-  # RolloutManager creates 'metricPlugins' but should be 'metricProviderPlugins'
-  - path: argo-rollouts-configmap.yaml
-    target:
-      kind: ConfigMap
-      name: argo-rollouts-config
-    options:
-      allowNameChange: true
+  - gateway-api-rbac.yaml

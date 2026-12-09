@@ -95,7 +95,7 @@ The namespaces separate the services from the code they execute:
 
 ## Prerequisites
 
-- OpenShift cluster v4.20 or later
+- OpenShift cluster v4.22 or later (with native Gateway API support in the Cluster Ingress Operator)
 - [Argo Rollouts kubectl plugin](https://argoproj.github.io/argo-rollouts/installation/#kubectl-plugin-installation)
 - [JBang](https://www.jbang.dev/) (auto-installed by the bootstrap script if missing)
 - An AI API key — OpenAI, Gemini, or any OpenAI-compatible endpoint
@@ -297,7 +297,7 @@ The ApplicationSet deploys `workloads/quarkus-rollouts-demo/` directly, so editi
 ```shell
 # workloads/quarkus-rollouts-demo/base/rollout.yaml
 # Comment the currently active stable-<commit> image line, then enable:
-image: ghcr.io/cloud-native-dark-factory/argo-rollouts-quarkus-demo:v2.nullpointer
+image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v2.nullpointer
 ```
 
 ```shell
@@ -442,7 +442,7 @@ The bootstrap script and manifests target OpenShift. The following components ne
 
 - Install Argo CD and Argo Rollouts with their upstream operators or Helm charts instead of the OpenShift subscriptions and `RolloutManager` resource.
 - Install the upstream Agent Sandbox controller instead of the Red Hat operator subscription, and ensure the `sandboxes.agents.x-k8s.io` CRD exists before starting remediation.
-- Replace OpenShift Routes and the OpenShift traffic-router plugin with an ingress or Gateway API integration supported by Argo Rollouts.
+- Replace the OpenShift `GatewayClass` (`openshift.io/gateway-controller/v1`) and `Gateway` with your cluster's Gateway API implementation (for example Envoy Gateway, Istio, or Cilium); the `HTTPRoute` and `argoproj-labs/gatewayAPI` plugin work unchanged.
 - Install Vault Secrets Operator with Helm, or remove the Vault integration and manage plain Secrets as described above.
 - Replace the OpenShift `EgressFirewall` with a DNS-aware egress policy supported by the cluster network, and adapt the DNS allow rule to the cluster.
 
