@@ -53,6 +53,12 @@ public class bootstrap implements Callable<Integer> {
     )
     boolean vaultOnly;
 
+    @Option(
+        names = {"--gateway-only"},
+        description = "Skip the stack and Vault bootstrap and only configure the shared Gateway API listener, TLS certificate, and OpenShift ConsoleLinks."
+    )
+    boolean gatewayOnly;
+
     private Path bootstrapDir;
 
     public static void main(String[] args) {
@@ -68,6 +74,11 @@ public class bootstrap implements Callable<Integer> {
         bootstrapDir = sourceDir != null
             ? Paths.get(sourceDir)
             : Paths.get(System.getProperty("user.dir")).resolve("bootstrap");
+
+        if (gatewayOnly) {
+            gatewayBootstrap();
+            return 0;
+        }
 
         boolean runVault = !skipVault;
 
@@ -164,10 +175,11 @@ public class bootstrap implements Callable<Integer> {
     // ── Gateway API bootstrap ────────────────────────────────────────────────
 
     /**
-     * Provisions the per-cluster shared Gateway in openshift-ingress using the
-     * cluster's ingress domain (*.gwapi.&lt;domain&gt;). The GatewayClass lives
-     * in GitOps (system/gateway-api/), while the Gateway carries the cluster's
-     * domain so HTTPRoutes in GitOps stay cluster-agnostic.
+     * Provisions the per-cluster shared Gateway in openshift-ingress for
+     * {@code quarkus-demo.<ingress-domain>} with both HTTP and HTTPS listeners
+     * reusing the cluster's default wildcard ingress TLS certificate, and
+     * creates OpenShift ConsoleLinks so the HTTPS demo URL is clickable in the
+     * OpenShift UI.
      */
     private void gatewayBootstrap() {
         printHeader("Gateway API bootstrap");
@@ -178,12 +190,15 @@ public class bootstrap implements Callable<Integer> {
                 printWarning("Cluster ingress domain not found, skipping Gateway creation.");
                 return;
             }
+            String trimmedDomain = domain.trim();
             printStep("Applying GatewayClass openshift-default...");
             Path gatewayApiDir = bootstrapDir.getParent().resolve("system").resolve("gateway-api");
             exec("oc", "apply", "-k", gatewayApiDir.toString());
 
-            String gatewayHostname = "*.gwapi." + domain.trim();
-            printStep("Creating shared Gateway dark-factory-gateway (" + gatewayHostname + ")...");
+            String tlsSecret = resolveIngressTlsSecret();
+            String gatewayHostname = "quarkus-demo." + trimmedDomain;
+            printStep("Creating shared Gateway dark-factory-gateway (" + gatewayHostname + ", TLS secret " + tlsSecret + ")...");
+
             String gatewayYaml = """
                 apiVersion: gateway.networking.k8s.io/v1
                 kind: Gateway
@@ -203,12 +218,85 @@ public class bootstrap implements Callable<Integer> {
                         selector:
                           matchLabels:
                             shared-gateway-access: "true"
-                """.formatted(gatewayHostname);
+                  - name: https
+                    protocol: HTTPS
+                    port: 443
+                    hostname: "%s"
+                    tls:
+                      mode: Terminate
+                      certificateRefs:
+                      - name: %s
+                    allowedRoutes:
+                      namespaces:
+                        from: Selector
+                        selector:
+                          matchLabels:
+                            shared-gateway-access: "true"
+                """.formatted(gatewayHostname, gatewayHostname, tlsSecret);
             applyYaml(gatewayYaml);
-            printSuccess("Gateway dark-factory-gateway ready for http://quarkus-demo.gwapi." + domain.trim());
+
+            String demoUrl = "https://" + gatewayHostname;
+            createConsoleLinks(demoUrl);
+            printSuccess("Gateway dark-factory-gateway ready for " + demoUrl);
         } catch (Exception e) {
             printWarning("Gateway API bootstrap skipped (" + e.getMessage() + "). "
                 + "Configure Gateway/dark-factory-gateway in openshift-ingress manually.");
+        }
+    }
+
+    /**
+     * Resolves the cluster's wildcard ingress TLS secret in openshift-ingress
+     * (covering {@code *.<ingress-domain>}), preferring the configured
+     * IngressController defaultCertificate and falling back to router-certs-default.
+     */
+    private String resolveIngressTlsSecret() {
+        try {
+            String configured = execForOutput("oc", "get", "ingresscontroller", "default",
+                "-n", "openshift-ingress-operator", "-o", "jsonpath={.spec.defaultCertificate.name}");
+            if (configured != null && !configured.isBlank()) {
+                return configured.trim();
+            }
+        } catch (Exception ignored) {
+            // Fall through to default OpenShift router cert
+        }
+        return "router-certs-default";
+    }
+
+    /**
+     * Creates OpenShift ConsoleLink resources so the Gateway API demo URL appears
+     * in the Console's Application Launcher menu and the quarkus-demo project dashboard.
+     */
+    private void createConsoleLinks(String demoUrl) {
+        try {
+            printStep("Creating OpenShift ConsoleLinks for " + demoUrl + "...");
+            String consoleLinksYaml = """
+                apiVersion: console.openshift.io/v1
+                kind: ConsoleLink
+                metadata:
+                  name: dark-factory-demo-appmenu
+                spec:
+                  href: "%s"
+                  location: ApplicationMenu
+                  text: Dark Factory Demo
+                  applicationMenu:
+                    section: Dark Factory
+                ---
+                apiVersion: console.openshift.io/v1
+                kind: ConsoleLink
+                metadata:
+                  name: dark-factory-demo-dashboard
+                spec:
+                  href: "%s"
+                  location: NamespaceDashboard
+                  text: Dark Factory Demo (Gateway API)
+                  namespaceDashboard:
+                    namespaces:
+                    - quarkus-demo
+                """.formatted(demoUrl, demoUrl);
+            applyYaml(consoleLinksYaml);
+            printSuccess("OpenShift ConsoleLinks created (Application Menu + quarkus-demo Project Dashboard).");
+        } catch (Exception e) {
+            printWarning("Could not create OpenShift ConsoleLinks (" + e.getMessage() + ").");
         }
     }
 
