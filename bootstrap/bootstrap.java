@@ -136,9 +136,6 @@ public class bootstrap implements Callable<Integer> {
 
             runWithRetry(List.of("oc", "apply", "-k", overlayPath.toString()));
             printSuccess("Stack deployed.");
-
-            // ── Gateway API bootstrap ────────────────────────────────────────
-            gatewayBootstrap();
         }
 
         // ── Argo CD sync tuning ──────────────────────────────────────────────
@@ -159,74 +156,6 @@ public class bootstrap implements Callable<Integer> {
         vaultBootstrap(analysisApiKey, githubToken, typesafeApiKey, analysisSecondOpinionApiKey, llmApiKey);
 
         return 0;
-    }
-
-    // ── Gateway API bootstrap ────────────────────────────────────────────────
-
-    /**
-     * Provisions the per-cluster shared Gateway in openshift-ingress using the
-     * cluster's ingress domain (*.gwapi.&lt;domain&gt;). The GatewayClass lives
-     * in GitOps (system/gateway-api/), while the Gateway carries the cluster's
-     * domain so HTTPRoutes in GitOps stay cluster-agnostic.
-     */
-    private void gatewayBootstrap() {
-        printHeader("Gateway API bootstrap");
-        try {
-            String domain = execForOutput("oc", "get", "ingresses.config/cluster",
-                "-o", "jsonpath={.spec.domain}");
-            if (domain == null || domain.isBlank()) {
-                printWarning("Cluster ingress domain not found, skipping Gateway creation.");
-                return;
-            }
-            printStep("Applying GatewayClass openshift-default...");
-            Path gatewayApiDir = bootstrapDir.getParent().resolve("system").resolve("gateway-api");
-            exec("oc", "apply", "-k", gatewayApiDir.toString());
-
-            String gatewayHostname = "*.gwapi." + domain.trim();
-            printStep("Creating shared Gateway dark-factory-gateway (" + gatewayHostname + ")...");
-            String gatewayYaml = """
-                apiVersion: gateway.networking.k8s.io/v1
-                kind: Gateway
-                metadata:
-                  name: dark-factory-gateway
-                  namespace: openshift-ingress
-                spec:
-                  gatewayClassName: openshift-default
-                  listeners:
-                  - name: http
-                    protocol: HTTP
-                    port: 80
-                    hostname: "%s"
-                    allowedRoutes:
-                      namespaces:
-                        from: Selector
-                        selector:
-                          matchLabels:
-                            shared-gateway-access: "true"
-                """.formatted(gatewayHostname);
-            applyYaml(gatewayYaml);
-            printSuccess("Gateway dark-factory-gateway ready for http://quarkus-demo.gwapi." + domain.trim());
-        } catch (Exception e) {
-            printWarning("Gateway API bootstrap skipped (" + e.getMessage() + "). "
-                + "Configure Gateway/dark-factory-gateway in openshift-ingress manually.");
-        }
-    }
-
-    private void applyYaml(String yaml) throws Exception {
-        ProcessBuilder pb = new ProcessBuilder("oc", "apply", "-f", "-");
-        pb.redirectErrorStream(true);
-        Process p = pb.start();
-        try (var os = p.getOutputStream()) {
-            os.write(yaml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-        String output = new String(p.getInputStream().readAllBytes()).trim();
-        int exit = p.waitFor();
-        if (exit != 0) {
-            throw new RuntimeException("oc apply failed (exit " + exit + "): " + output);
-        }
-        if (!output.isBlank()) {
-            System.out.println("  " + output);
-        }
     }
 
     // ── Argo CD sync tuning ─────────────────────────────────────────────────

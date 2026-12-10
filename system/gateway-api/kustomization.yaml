@@ -3,3 +3,5 @@ kind: Kustomization
 
 resources:
   - gatewayclass.yaml
+  - rbac.yaml
+  - reconcile-job.yaml
