@@ -11,6 +11,7 @@ spec:
       directories:
       - path: system/kubernetes-agent
       - path: system/ollaya
+      - path: system/monitoring
       - path: system/gateway-api
       - path: system/progressive-delivery-controller
       - path: system/gitops-controller-existing-argocd

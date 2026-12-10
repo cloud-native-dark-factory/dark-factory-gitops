@@ -1,0 +1,21 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: quarkus-demo
+  namespace: quarkus-demo
+  labels:
+    app: quarkus-demo
+spec:
+  selector:
+    matchLabels:
+      app: quarkus-demo
+  podMetricsEndpoints:
+    - port: http
+      path: /q/metrics
+      interval: 5s
+      scrapeTimeout: 4s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_role]
+          targetLabel: role
+        - sourceLabels: [__meta_kubernetes_pod_label_variant]
+          targetLabel: variant
