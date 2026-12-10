@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ollaya-modelfile
+  namespace: openshift-gitops
+data:
+  Modelfile: |
+    FROM snap:2b-q4_k_m
+
+    CALIBRATION """
+    {
+      "temperature": [0.35, 1.0, 0.47],
+      "temperature_by_options": {
+        "choice:3-5": 0.35,
+        "noul:2": 0.47
+      }
+    }
+    """
+
+    DESCRIPTION Cloud Native Dark Factory canary analysis grader (calibrated snap:2b-q4_k_m)

@@ -1,0 +1,48 @@
+# Optional Red Hat OpenShift AI (KServe) custom ServingRuntime for Ollaya.
+# Apply on clusters with Red Hat OpenShift AI installed, then point
+# kubernetes-agent's TYPESAFE_BASE_URL at the InferenceService URL.
+# Not included in default kustomization.yaml because KServe CRDs are optional.
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: ollaya-systemone-runtime
+  namespace: openshift-gitops
+  annotations:
+    openshift.io/display-name: Ollaya System One Decision Runtime
+spec:
+  multiModel: false
+  supportedModelFormats:
+    - name: gguf
+      version: "1"
+      autoSelect: true
+  containers:
+    - name: kserve-container
+      image: ghcr.io/ollaya-dev/ollaya:0.18.0
+      args:
+        - serve
+      ports:
+        - containerPort: 11435
+          name: http1
+          protocol: TCP
+      env:
+        - name: HOME
+          value: /tmp/ollaya
+        - name: OLLAYA_HOST
+          value: 0.0.0.0:11435
+        - name: OLLAYA_MODELS
+          value: /mnt/models
+        - name: OLLAYA_DEVICE
+          value: cpu
+        - name: OLLAYA_THREADS
+          value: "8"
+        - name: OLLAYA_KEEP_ALIVE
+          value: "-1"
+        - name: OLLAYA_READ_ONLY
+          value: "1"
+      resources:
+        requests:
+          cpu: "2000m"
+          memory: "3Gi"
+        limits:
+          cpu: "8000m"
+          memory: "4Gi"

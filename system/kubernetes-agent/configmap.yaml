@@ -15,4 +15,10 @@ data:
   #ANALYSIS_MODEL: gemini-3.5-flash
   #ANALYSIS_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
 
+  # Self-hosted System One decision model (Ollaya in openshift-gitops)
+  TYPESAFE_BASE_URL: http://ollaya.openshift-gitops.svc.cluster.local:11435
+  TYPESAFE_MODEL: dark-factory-grader
+  TYPESAFE_API_KEY: local
+  TYPESAFE_TIMEOUT: PT30S
+
   QUARKUS_PROFILE: "prod"
