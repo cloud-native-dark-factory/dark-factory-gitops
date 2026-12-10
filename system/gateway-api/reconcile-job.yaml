@@ -1,0 +1,101 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reconcile-dark-factory-gateway
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      serviceAccountName: gateway-api-reconciler
+      restartPolicy: OnFailure
+      containers:
+        - name: reconcile
+          image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              DOMAIN=$(oc get ingresses.config/cluster -o jsonpath='{.spec.domain}')
+              if [ -z "$DOMAIN" ]; then
+                echo "Cluster ingress domain not found" >&2
+                exit 1
+              fi
+
+              TLS_SECRET=$(oc get ingresscontroller default -n openshift-ingress-operator \
+                -o jsonpath='{.spec.defaultCertificate.name}' 2>/dev/null || true)
+              if [ -z "$TLS_SECRET" ]; then
+                TLS_SECRET="router-certs-default"
+              fi
+
+              HOST="quarkus-demo.${DOMAIN}"
+              URL="https://${HOST}"
+              echo "Reconciling Gateway/dark-factory-gateway and ConsoleLinks for ${URL} (TLS secret: ${TLS_SECRET})"
+
+              oc apply --server-side --force-conflicts --field-manager=gateway-api-reconciler -f - <<EOF
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              metadata:
+                name: dark-factory-gateway
+                namespace: openshift-ingress
+              spec:
+                gatewayClassName: openshift-default
+                listeners:
+                - name: http
+                  protocol: HTTP
+                  port: 80
+                  hostname: "${HOST}"
+                  allowedRoutes:
+                    namespaces:
+                      from: Selector
+                      selector:
+                        matchLabels:
+                          shared-gateway-access: "true"
+                - name: https
+                  protocol: HTTPS
+                  port: 443
+                  hostname: "${HOST}"
+                  tls:
+                    mode: Terminate
+                    certificateRefs:
+                    - name: ${TLS_SECRET}
+                  allowedRoutes:
+                    namespaces:
+                      from: Selector
+                      selector:
+                        matchLabels:
+                          shared-gateway-access: "true"
+              ---
+              apiVersion: console.openshift.io/v1
+              kind: ConsoleLink
+              metadata:
+                name: dark-factory-demo-appmenu
+              spec:
+                href: "${URL}"
+                location: ApplicationMenu
+                text: Dark Factory Demo
+                applicationMenu:
+                  section: Dark Factory
+              ---
+              apiVersion: console.openshift.io/v1
+              kind: ConsoleLink
+              metadata:
+                name: dark-factory-demo-dashboard
+              spec:
+                href: "${URL}"
+                location: NamespaceDashboard
+                text: Dark Factory Demo (Gateway API)
+                namespaceDashboard:
+                  namespaces:
+                  - quarkus-demo
+              EOF
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
