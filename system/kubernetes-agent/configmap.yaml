@@ -21,4 +21,8 @@ data:
   TYPESAFE_API_KEY: local
   TYPESAFE_TIMEOUT: PT30S
 
+  # OpenShift Thanos Querier for Prometheus business metrics (User Workload Monitoring)
+  PROMETHEUS_URL: https://thanos-querier.openshift-monitoring.svc:9091
+  PROMETHEUS_WINDOW: 1m
+
   QUARKUS_PROFILE: "prod"

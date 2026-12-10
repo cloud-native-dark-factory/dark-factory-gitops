@@ -39,6 +39,8 @@ system/
     deployment.yaml                  # Self-hosted Ollaya /v1/systemone CPU deployment (3Gi–4Gi)
     service.yaml                     # ClusterIP :11435
     kserve-servingruntime.yaml       # Optional KServe ServingRuntime for Red Hat OpenShift AI
+  monitoring/
+    cluster-monitoring-config.yaml   # Enables OpenShift User Workload Monitoring (enableUserWorkload: true)
   remediation-agent/
     remediation-agent.yaml           # A2A remediation service
     sandbox-namespace.yaml           # Namespace and SCC for sandbox pods

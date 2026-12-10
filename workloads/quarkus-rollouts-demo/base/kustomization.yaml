@@ -10,4 +10,5 @@ resources:
 - rollout.yaml
 - analysistemplate-ai-agent.yaml
 - httproute.yaml
+- podmonitor.yaml
 - rbac.yaml
