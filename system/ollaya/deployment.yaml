@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollaya
+  namespace: openshift-gitops
+  labels:
+    app: ollaya
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ollaya
+  template:
+    metadata:
+      labels:
+        app: ollaya
+    spec:
+      initContainers:
+        - name: model-init
+          image: ghcr.io/ollaya-dev/ollaya:0.18.0
+          command:
+            - /usr/bin/sh
+            - -ec
+            - |
+              mkdir -p /tmp/ollaya /data/ollaya/models
+              ollaya create dark-factory-grader -f /config/Modelfile
+              ollaya stop || true
+          env:
+            - name: HOME
+              value: /tmp/ollaya
+            - name: OLLAYA_HOST
+              value: 127.0.0.1:11435
+            - name: OLLAYA_MODELS
+              value: /data/ollaya/models
+            - name: OLLAYA_DEVICE
+              value: cpu
+          volumeMounts:
+            - name: models
+              mountPath: /data/ollaya
+            - name: modelfile
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+      containers:
+        - name: ollaya
+          image: ghcr.io/ollaya-dev/ollaya:0.18.0
+          args:
+            - serve
+          ports:
+            - name: http
+              containerPort: 11435
+              protocol: TCP
+          env:
+            - name: HOME
+              value: /tmp/ollaya
+            - name: OLLAYA_HOST
+              value: 0.0.0.0:11435
+            - name: OLLAYA_MODELS
+              value: /data/ollaya/models
+            - name: OLLAYA_DEVICE
+              value: cpu
+            - name: OLLAYA_THREADS
+              value: "8"
+            - name: OLLAYA_KEEP_ALIVE
+              value: "-1"
+            - name: OLLAYA_MAX_LOADED_MODELS
+              value: "1"
+            - name: OLLAYA_READ_ONLY
+              value: "1"
+          volumeMounts:
+            - name: models
+              mountPath: /data/ollaya
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "3Gi"
+            limits:
+              cpu: "8000m"
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: models
+          emptyDir:
+            sizeLimit: 4Gi
+        - name: tmp
+          emptyDir: {}
+        - name: modelfile
+          configMap:
+            name: ollaya-modelfile

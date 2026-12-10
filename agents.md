@@ -30,10 +30,15 @@ system/
   progressive-delivery-controller/   # Argo Rollouts + AI plugin (RolloutManager + ConfigMap)
   kubernetes-agent/
     deployment.yaml                  # Quarkus agent (512Mi–2Gi)
-    configmap.yaml                   # AI model endpoint and provider config
+    configmap.yaml                   # AI model and self-hosted Ollaya System One config
     secret.yaml.template             # Credentials template — NOT managed by GitOps
     rbac.yaml                        # ClusterRole: read pods/logs/events/rollouts; Role: read own secret, pause rollouts
     service.yaml                     # ClusterIP :8080
+  ollaya/
+    configmap.yaml                   # Calibrated Modelfile (dark-factory-grader on snap:2b-q4_k_m)
+    deployment.yaml                  # Self-hosted Ollaya /v1/systemone CPU deployment (3Gi–4Gi)
+    service.yaml                     # ClusterIP :11435
+    kserve-servingruntime.yaml       # Optional KServe ServingRuntime for Red Hat OpenShift AI
   remediation-agent/
     remediation-agent.yaml           # A2A remediation service
     sandbox-namespace.yaml           # Namespace and SCC for sandbox pods
