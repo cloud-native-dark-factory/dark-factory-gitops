@@ -372,8 +372,8 @@ public class bootstrap implements Callable<Integer> {
             vaultPut(vaultAddr, "sys/policies/acl/remediation-agent",
                 "{\"policy\":\"path \\\"secret/data/argo-rollouts/remediation-agent\\\" { capabilities = [\\\"read\\\"] }\"}");
             vaultPost(vaultAddr, "auth/kubernetes/role/remediation-agent",
-                String.format("{\"bound_service_account_names\":[\"remediation-agent\",\"default\"]," +
-                    "\"bound_service_account_namespaces\":[\"%s\",\"remediation\"]," +
+                String.format("{\"bound_service_account_names\":[\"remediation-agent\",\"default\",\"dark-factory-ci\"]," +
+                    "\"bound_service_account_namespaces\":[\"%s\",\"remediation\",\"argo\",\"dark-factory-ci\"]," +
                     "\"policies\":[\"remediation-agent\"],\"ttl\":\"1h\"}", namespace), false);
 
             System.out.println();

@@ -1,0 +1,22 @@
+# Pipelines-as-Code Repository CR for Red Hat OpenShift Pipelines.
+# Watches pull requests on cloud-native-dark-factory/dark-factory-dashboard and
+# invokes dark-factory-preview-verify using the shared ci/run-preview-check.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dark-factory-ci
+---
+apiVersion: pipelinesascode.tekton.dev/v1alpha1
+kind: Repository
+metadata:
+  name: dark-factory-dashboard
+  namespace: dark-factory-ci
+spec:
+  url: "https://github.com/cloud-native-dark-factory/dark-factory-dashboard"
+  git_provider:
+    secret:
+      name: dark-factory-ci-github
+      key: github_token
+    webhook_secret:
+      name: dark-factory-ci-github
+      key: webhook_secret

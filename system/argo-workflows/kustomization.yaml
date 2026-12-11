@@ -4,3 +4,7 @@ kind: Kustomization
 resources:
   - argo-workflows-helm-app.yaml
   - scc-binding.yaml
+  - ../ci-holdouts
+  - preview-ci-rbac.yaml
+  - vault-secrets.yaml
+  - preview-verify-workflowtemplate.yaml

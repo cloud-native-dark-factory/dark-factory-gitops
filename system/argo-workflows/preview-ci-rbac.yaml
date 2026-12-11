@@ -1,0 +1,43 @@
+# Scoped RBAC for CI preview verification (Argo Workflows in namespace `argo`).
+# Grants only what ci/run-preview-check.sh needs: read the production Rollout
+# image digest, manage ephemeral preview-pr-* namespaces/Deployments/Services/
+# PodMonitors, and run under OpenShift's nonroot-v2 SCC.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dark-factory-ci
+  namespace: argo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dark-factory-preview-ci
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "pods"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["argoproj.io"]
+    resources: ["rollouts"]
+    verbs: ["get", "list"]
+  - apiGroups: ["monitoring.coreos.com"]
+    resources: ["podmonitors"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dark-factory-preview-ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dark-factory-preview-ci
+subjects:
+  - kind: ServiceAccount
+    name: dark-factory-ci
+    namespace: argo

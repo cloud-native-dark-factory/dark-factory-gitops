@@ -1,0 +1,47 @@
+# Sealed holdout scenario bundle for CI preview verification.
+# Stored in dark-factory-gitops (CI-only namespace `argo`), outside the
+# application repository, so the sandbox coding agent never reads these literal
+# fixtures. kubernetes-agent's HoldoutSanitizer strips `redactedLiterals` from
+# any RemediationRequest so repairs cannot overfit to holdout inputs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dark-factory-holdout-scenarios
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: dark-factory-ci
+data:
+  holdout-scenarios.json: |
+    {
+      "version": "1",
+      "redactedLiterals": [
+        "holdout-eu-01@sealed-audit.internal",
+        "holdout-apac-02@sealed-audit.internal",
+        "holdout-plus+tag@sealed-audit.internal",
+        "holdout-enterprise-04@sealed-audit.internal",
+        "enterprise-holdout-tier",
+        "sealed-audit.internal"
+      ],
+      "cases": [
+        {
+          "invariant": "signup_completion_standard_trial",
+          "email": "holdout-eu-01@sealed-audit.internal",
+          "plan": "developer-trial"
+        },
+        {
+          "invariant": "signup_completion_team_plan",
+          "email": "holdout-apac-02@sealed-audit.internal",
+          "plan": "team-trial"
+        },
+        {
+          "invariant": "signup_completion_plus_addressed_email",
+          "email": "holdout-plus+tag@sealed-audit.internal",
+          "plan": "developer-trial"
+        },
+        {
+          "invariant": "signup_completion_enterprise_tier",
+          "email": "holdout-enterprise-04@sealed-audit.internal",
+          "plan": "enterprise-holdout-tier"
+        }
+      ]
+    }

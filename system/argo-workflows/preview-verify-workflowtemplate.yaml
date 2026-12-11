@@ -1,0 +1,98 @@
+# Primary KubeCon EU / ArgoCon CI runner: Argo Workflows WorkflowTemplate.
+# Delegates all preview, holdout, and POST /verify orchestration to the shared
+# ci/run-preview-check.sh entrypoint so switching to OpenShift Pipelines (Tekton)
+# requires no application or agent code changes.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: dark-factory-preview-verify
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: dark-factory-ci
+spec:
+  serviceAccountName: dark-factory-ci
+  entrypoint: verify-pr
+  ttlStrategy:
+    secondsAfterCompletion: 1800
+    secondsAfterSuccess: 900
+  arguments:
+    parameters:
+      - name: repo-url
+        value: "https://github.com/cloud-native-dark-factory/dark-factory-dashboard"
+      - name: pr-number
+      - name: pr-branch
+      - name: commit-sha
+      - name: gitops-repo
+        value: "cloud-native-dark-factory/dark-factory-gitops"
+      - name: gitops-ref
+        value: "main"
+      - name: repair-budget
+        value: "3"
+      - name: auto-merge
+        value: "false"
+  volumes:
+    - name: holdout-scenarios
+      configMap:
+        name: dark-factory-holdout-scenarios
+    - name: workspace
+      emptyDir: {}
+  templates:
+    - name: verify-pr
+      inputs:
+        parameters:
+          - name: repo-url
+          - name: pr-number
+          - name: pr-branch
+          - name: commit-sha
+          - name: gitops-repo
+          - name: gitops-ref
+          - name: repair-budget
+          - name: auto-merge
+      container:
+        # Uses the pre-seeded JDK 25 + Maven + git + curl + jq image; runs unprivileged under nonroot-v2.
+        image: ghcr.io/cloud-native-dark-factory/remediation-sandbox:opencode
+        imagePullPolicy: Always
+        command: ["/bin/bash", "-euo", "pipefail", "-c"]
+        args:
+          - |
+            git clone --depth 1 --branch "{{inputs.parameters.gitops-ref}}" \
+              "https://github.com/{{inputs.parameters.gitops-repo}}.git" /workspace/gitops
+            git clone --depth 1 --branch "{{inputs.parameters.pr-branch}}" \
+              "{{inputs.parameters.repo-url}}.git" /workspace/app
+            cd /workspace/app
+            exec /workspace/gitops/ci/run-preview-check.sh
+        env:
+          - name: REPO_URL
+            value: "{{inputs.parameters.repo-url}}"
+          - name: PR_NUMBER
+            value: "{{inputs.parameters.pr-number}}"
+          - name: PR_BRANCH
+            value: "{{inputs.parameters.pr-branch}}"
+          - name: COMMIT_SHA
+            value: "{{inputs.parameters.commit-sha}}"
+          - name: GITOPS_REPO
+            value: "{{inputs.parameters.gitops-repo}}"
+          - name: REPAIR_BUDGET
+            value: "{{inputs.parameters.repair-budget}}"
+          - name: AUTO_MERGE
+            value: "{{inputs.parameters.auto-merge}}"
+          - name: HOLDOUT_FILE
+            value: "/etc/dark-factory/holdout/holdout-scenarios.json"
+          - name: GITHUB_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: dark-factory-ci-github
+                key: github_token
+        volumeMounts:
+          - name: workspace
+            mountPath: /workspace
+          - name: holdout-scenarios
+            mountPath: /etc/dark-factory/holdout
+            readOnly: true
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2"
