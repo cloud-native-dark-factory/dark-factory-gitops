@@ -14,8 +14,9 @@ spec:
   metrics:
     - name: ai-analysis
       failureLimit: 0
-      # Recurring analysis: one measurement early in the rollout (log-visible bugs)
-      # and one later when metrics have accumulated (weight-aware thresholds)
+      # Recurring analysis: measurement 1 at 10% weight catches immediate crashes
+      # and returns gather_more_evidence when traffic is still thin; measurement 2
+      # at 60% weight evaluates full HTTP and Prometheus signup conversion metrics.
       count: 2
       interval: 30s
       initialDelay: 5s
@@ -32,7 +33,7 @@ spec:
             githubUrl: https://github.com/cloud-native-dark-factory/dark-factory-dashboard
             baseBranch: main
             # Optional: Additional context for AI analysis
-            extraPrompt: "Ignore color changes."
+            extraPrompt: "Business SLO: canary signupConversionRate must remain >= 30% in Prometheus business metrics. Ignore color changes."
             # Pause the rollout for human review when the analysis promotes
             # with confidence below the threshold. The measurement stays
             # successful; the pause holds the rollout until a human runs
