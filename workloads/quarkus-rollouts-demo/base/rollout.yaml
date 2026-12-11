@@ -47,23 +47,6 @@ spec:
       canaryMetadata:
         labels:
           role: canary
-      analysis:
-        startingStep: 1 # first analysis fires during the initial pause, once the canary is Ready and serving traffic
-        args:
-        - name: service-name
-          value: quarkus-demo-canary.quarkus-demo.svc.cluster.local
-        - name: stable-pod-label
-          value: app=quarkus-demo,role=stable
-        - name: canary-pod-label
-          value: app=quarkus-demo,role=canary
-        - name: namespace
-          value: quarkus-demo
-        - name: canary-pod
-          valueFrom:
-            podTemplateHashValue: Latest
-        templates:
-          #- templateName: success-rate
-          - templateName: ai-analysis-agent
       canaryService: quarkus-demo-canary
       stableService: quarkus-demo-stable
       trafficRouting:
@@ -73,15 +56,29 @@ spec:
             namespace: quarkus-demo
       steps:
       - setWeight: 10
-      - pause: { duration: 10s } # canary serves 10% traffic; first AI analysis fires here (5s initial delay)
-      - setWeight: 10
-      - pause: { duration: 30s } # the first analysis completes during this window
+      - pause: { duration: 10s } # canary serves 10% traffic before early check
+      # Inline step analysis blocks advancement until the measurement completes,
+      # eliminating the race where a fixed pause expires mid-flight and promotes
+      # a failing canary before kubernetes-agent + Ollaya finish grading.
+      - analysis:
+          templates:
+          - templateName: ai-analysis-agent
+          args:
+          - name: namespace
+            value: quarkus-demo
+          - name: canary-pod
+            valueFrom:
+              podTemplateHashValue: Latest
       - setWeight: 60
-      # The second analysis must complete before full promotion: a promoted rollout
-      # terminates its background analysis run, and a measurement terminated mid-flight
-      # counts as successful. One analysis takes up to ~45s (LLM plus the scoring retry
-      # loop), so measurement 2 — starting ~30s after measurement 1 completes — can
-      # finish as late as ~t+120s. 90s keeps the 100% step safely after that.
-      - pause: { duration: 90s } # the second analysis completes here at 60% weight; also the window to manually abort if needed
+      - pause: { duration: 20s } # accumulate 500+ requests and 200+ signup attempts across 6 canary pods
+      - analysis:
+          templates:
+          - templateName: ai-analysis-agent
+          args:
+          - name: namespace
+            value: quarkus-demo
+          - name: canary-pod
+            valueFrom:
+              podTemplateHashValue: Latest
       - setWeight: 100
       - pause: { duration: 5s } # finish rolling out to everyone

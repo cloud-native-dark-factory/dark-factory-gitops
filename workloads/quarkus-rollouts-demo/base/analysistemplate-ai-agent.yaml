@@ -14,12 +14,11 @@ spec:
   metrics:
     - name: ai-analysis
       failureLimit: 0
-      # Recurring analysis: measurement 1 at 10% weight catches immediate crashes
-      # and returns gather_more_evidence when traffic is still thin; measurement 2
-      # at 60% weight evaluates full HTTP and Prometheus signup conversion metrics.
-      count: 2
-      interval: 30s
-      initialDelay: 5s
+      # Invoked as inline canary steps in rollout.yaml: step 1 at 10% weight catches
+      # immediate crashes and returns gather_more_evidence when traffic is thin;
+      # step 2 at 60% weight blocks 100% promotion until full HTTP and Prometheus
+      # signup conversion analysis completes.
+      count: 1
       provider:
         plugin:
           argoproj-labs/metric-ai:
