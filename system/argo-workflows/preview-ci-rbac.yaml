@@ -1,7 +1,15 @@
-# Scoped RBAC for CI preview verification (Argo Workflows in namespace `argo`).
-# Grants only what ci/run-preview-check.sh needs: read the production Rollout
-# image digest, manage ephemeral preview-pr-* namespaces/Deployments/Services/
-# PodMonitors, and run under OpenShift's nonroot-v2 SCC.
+# Two-boundary ServiceAccounts and least-privilege RBAC for Argo Workflows CI:
+#   1. dark-factory-builder: zero Kubernetes RBAC, automountServiceAccountToken=false
+#      (runs untrusted PR ./mvnw test + Jib push in Step 1).
+#   2. dark-factory-ci: scoped preview RBAC with no Secret access, no pods/exec,
+#      and read-only pods (runs trusted Step 2 preview deploy + sealed holdouts).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dark-factory-builder
+  namespace: argo
+automountServiceAccountToken: false
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -17,11 +25,17 @@ rules:
     resources: ["namespaces"]
     verbs: ["get", "list", "create", "delete"]
   - apiGroups: [""]
-    resources: ["services", "pods"]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["apps"]
-    resources: ["deployments", "replicasets"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    resources: ["replicasets"]
+    verbs: ["get", "list"]
   - apiGroups: ["argoproj.io"]
     resources: ["rollouts"]
     verbs: ["get", "list"]

@@ -1,6 +1,6 @@
-# Red Hat Summit CI overlay: OpenShift Pipelines (Tekton) Task.
-# Invokes the exact same ci/run-preview-check.sh script as Argo Workflows so
-# swapping CI runners requires zero Java or agent changes.
+# Red Hat Summit CI overlay — Step 2 (TRUSTED VERIFICATION BOUNDARY):
+# Never executes PR code; mounts sealed holdouts read-only and invokes the
+# shared ci/run-preview-check.sh script in the minimal dark-factory-ci image.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -18,6 +18,8 @@ spec:
       type: string
     - name: commit-sha
       type: string
+    - name: candidate-image
+      type: string
     - name: gitops-repo
       type: string
       default: "cloud-native-dark-factory/dark-factory-gitops"
@@ -30,16 +32,13 @@ spec:
     - name: auto-merge
       type: string
       default: "false"
-  workspaces:
-    - name: source
   volumes:
     - name: holdout-scenarios
       configMap:
         name: dark-factory-holdout-scenarios
   steps:
     - name: run-preview-check
-      image: ghcr.io/cloud-native-dark-factory/remediation-sandbox:opencode
-      workingDir: $(workspaces.source.path)
+      image: ghcr.io/cloud-native-dark-factory/dark-factory-ci:latest
       env:
         - name: REPO_URL
           value: $(params.repo-url)
@@ -49,6 +48,8 @@ spec:
           value: $(params.pr-branch)
         - name: COMMIT_SHA
           value: $(params.commit-sha)
+        - name: CANDIDATE_IMAGE
+          value: $(params.candidate-image)
         - name: GITOPS_REPO
           value: $(params.gitops-repo)
         - name: REPAIR_BUDGET

@@ -1,4 +1,6 @@
-# Red Hat Summit CI overlay: OpenShift Pipelines (Tekton) Pipeline.
+# Red Hat Summit CI overlay: two-stage OpenShift Pipelines (Tekton) Pipeline.
+# Separates untrusted PR build/test (no holdouts) from trusted preview verify
+# (sealed holdouts mounted read-only, never executes PR code).
 apiVersion: tekton.dev/v1
 kind: Pipeline
 metadata:
@@ -16,6 +18,9 @@ spec:
       type: string
     - name: commit-sha
       type: string
+    - name: image-repo
+      type: string
+      default: "ghcr.io/cloud-native-dark-factory/dark-factory-dashboard"
     - name: auto-merge
       type: string
       default: "false"
@@ -40,13 +45,22 @@ spec:
           value: $(params.repo-url)
         - name: REVISION
           value: $(params.commit-sha)
-    - name: preview-verify
+    - name: build-and-push
       runAfter: ["clone-pr"]
       taskRef:
-        name: dark-factory-preview-check
+        name: dark-factory-build-and-push
       workspaces:
         - name: source
           workspace: source
+      params:
+        - name: commit-sha
+          value: $(params.commit-sha)
+        - name: image-repo
+          value: $(params.image-repo)
+    - name: preview-verify
+      runAfter: ["build-and-push"]
+      taskRef:
+        name: dark-factory-preview-check
       params:
         - name: repo-url
           value: $(params.repo-url)
@@ -56,5 +70,7 @@ spec:
           value: $(params.pr-branch)
         - name: commit-sha
           value: $(params.commit-sha)
+        - name: candidate-image
+          value: $(tasks.build-and-push.results.candidate-image)
         - name: auto-merge
           value: $(params.auto-merge)

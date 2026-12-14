@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# CI-agnostic preview and sealed-holdout verification entrypoint.
-# Called identically by Argo Workflows (KubeCon EU) and OpenShift Pipelines /
-# Tekton (Red Hat Summit) so switching CI runners requires no Java changes.
+# CI Step 2 (TRUSTED VERIFICATION BOUNDARY): deploys an ephemeral preview
+# environment comparing the currently promoted production image against the
+# pre-built pr-<sha> candidate, executes warmup + synthetic funnel + sealed
+# holdout scenarios over HTTP, calls kubernetes-agent POST /verify, and acts
+# on the returned verdict.
+#
+# Security posture:
+#   - Never executes untrusted PR code (no Maven, no JDK, no coding agent).
+#   - Only container that mounts the sealed holdout bundle (read-only) and
+#     holds the scoped dark-factory-ci ServiceAccount + GitHub token.
+#   - Called identically by Argo Workflows (KubeCon EU) and OpenShift Pipelines
+#     / Tekton (Red Hat Summit).
 #
 # Required environment variables:
 #   REPO_URL            Application git repo URL (https://github.com/org/repo)
@@ -11,6 +20,8 @@
 #   GITHUB_TOKEN        Scoped GitHub token (contents:write, pull_requests:write, issues:write)
 #
 # Optional environment variables:
+#   CANDIDATE_IMAGE     Pre-built candidate image ref (default: ${IMAGE_REPO}:pr-${COMMIT_SHA:0:12})
+#   SPEC_FILE           Path to dark-factory-spec.yaml (if absent, fetched read-only via GitHub API)
 #   ATTEMPT             Current repair attempt count (default: read from PR labels or 0)
 #   REPAIR_BUDGET       Max automated repair attempts before stopping (default: 3)
 #   AGENT_URL           kubernetes-agent base URL (default: http://kubernetes-agent.openshift-gitops.svc.cluster.local:8080)
@@ -18,8 +29,6 @@
 #   PROD_NAMESPACE      Namespace holding the production Rollout (default: quarkus-demo)
 #   PROD_ROLLOUT        Name of the production Rollout (default: quarkus-demo)
 #   IMAGE_REPO          Target OCI image repo (default: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard)
-#   REGISTRY_USER       OCI registry username for Jib push (default: x-access-token)
-#   REGISTRY_PASSWORD   OCI registry password/token for Jib push (default: $GITHUB_TOKEN)
 #   HOLDOUT_FILE        Path to sealed holdout JSON bundle mounted outside the app repo
 #   AUTO_MERGE          Set to "true" to auto-merge verified PRs and GitOps updates (default: false)
 #   WARMUP_REQUESTS     Number of warmup HTTP requests per service (default: 10)
@@ -42,8 +51,9 @@ GITOPS_REPO="${GITOPS_REPO:-cloud-native-dark-factory/dark-factory-gitops}"
 PROD_NAMESPACE="${PROD_NAMESPACE:-quarkus-demo}"
 PROD_ROLLOUT="${PROD_ROLLOUT:-quarkus-demo}"
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/cloud-native-dark-factory/dark-factory-dashboard}"
-REGISTRY_USER="${REGISTRY_USER:-x-access-token}"
-REGISTRY_PASSWORD="${REGISTRY_PASSWORD:-$GITHUB_TOKEN}"
+CANDIDATE_TAG="pr-${SHORT_SHA}"
+CANDIDATE_IMAGE="${CANDIDATE_IMAGE:-${IMAGE_REPO}:${CANDIDATE_TAG}}"
+SPEC_FILE="${SPEC_FILE:-dark-factory-spec.yaml}"
 HOLDOUT_FILE="${HOLDOUT_FILE:-/etc/dark-factory/holdout/holdout-scenarios.json}"
 AUTO_MERGE="${AUTO_MERGE:-false}"
 WARMUP_REQUESTS="${WARMUP_REQUESTS:-10}"
@@ -51,8 +61,6 @@ FUNNEL_ITERATIONS="${FUNNEL_ITERATIONS:-45}"
 KEEP_PREVIEW="${KEEP_PREVIEW:-false}"
 
 PREVIEW_NS="preview-pr-${PR_NUMBER}"
-CANDIDATE_TAG="pr-${SHORT_SHA}"
-CANDIDATE_IMAGE="${IMAGE_REPO}:${CANDIDATE_TAG}"
 APP_REPO_SLUG="$(echo "$REPO_URL" | sed -E 's#https?://github.com/##; s#\.git$##')"
 KUBECTL="${KUBECTL:-$(command -v oc || command -v kubectl)}"
 
@@ -73,19 +81,10 @@ if [[ -z "${ATTEMPT:-}" ]]; then
   ATTEMPT="$(gh pr view "$PR_NUMBER" --repo "$APP_REPO_SLUG" --json labels \
     --jq '[.labels[].name | select(startswith("dark-factory/attempt-")) | ltrimstr("dark-factory/attempt-") | tonumber] | max // 0' 2>/dev/null || echo 0)"
 fi
-log "Starting preview verification for ${APP_REPO_SLUG}#${PR_NUMBER} (${PR_BRANCH}@${SHORT_SHA}, attempt ${ATTEMPT}/${REPAIR_BUDGET})"
+log "Starting trusted preview verification for ${APP_REPO_SLUG}#${PR_NUMBER} (${PR_BRANCH}@${SHORT_SHA}, attempt ${ATTEMPT}/${REPAIR_BUDGET})"
 
-# 1. Unit tests + daemonless Jib image push (runs under unmodified restricted-v2 / nonroot-v2).
-log "Step 1/6: Running unit tests and pushing ${CANDIDATE_IMAGE} with Jib"
-./mvnw test -B
-./mvnw package -B -DskipTests \
-  -Dquarkus.container-image.push=true \
-  -Dquarkus.container-image.tag="${CANDIDATE_TAG}" \
-  -Dquarkus.container-image.username="${REGISTRY_USER}" \
-  -Dquarkus.container-image.password="${REGISTRY_PASSWORD}"
-
-# 2. Read the currently promoted production image from the live Rollout (never assume main is healthy).
-log "Step 2/6: Reading currently promoted baseline image from Rollout/${PROD_ROLLOUT} in ${PROD_NAMESPACE}"
+# 1. Read the currently promoted production image from the live Rollout (never assume main is healthy).
+log "Step 1/5: Reading currently promoted baseline image from Rollout/${PROD_ROLLOUT} in ${PROD_NAMESPACE}"
 STABLE_HASH="$("$KUBECTL" get rollout "$PROD_ROLLOUT" -n "$PROD_NAMESPACE" -o jsonpath='{.status.stableRS}' 2>/dev/null || true)"
 BASELINE_IMAGE=""
 if [[ -n "$STABLE_HASH" ]]; then
@@ -99,8 +98,8 @@ fi
 log "Baseline image:  ${BASELINE_IMAGE}"
 log "Candidate image: ${CANDIDATE_IMAGE}"
 
-# 3. Deploy baseline + candidate + 5s PodMonitor into ephemeral namespace.
-log "Step 3/6: Deploying ephemeral preview environment in namespace ${PREVIEW_NS}"
+# 2. Deploy baseline + candidate + 5s PodMonitor into ephemeral namespace.
+log "Step 2/5: Deploying ephemeral preview environment in namespace ${PREVIEW_NS}"
 "$KUBECTL" apply -f - <<EOF
 apiVersion: v1
 kind: Namespace
@@ -130,6 +129,7 @@ spec:
         app: dark-factory-preview
         role: stable
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: app
           image: ${BASELINE_IMAGE}
@@ -181,6 +181,7 @@ spec:
         app: dark-factory-preview
         role: canary
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: app
           image: ${CANDIDATE_IMAGE}
@@ -241,8 +242,8 @@ EOF
 BASELINE_URL="http://preview-baseline.${PREVIEW_NS}.svc.cluster.local"
 CANDIDATE_URL="http://preview-candidate.${PREVIEW_NS}.svc.cluster.local"
 
-# 4. Warmup + synthetic signup funnel + sealed holdout scenario bundle.
-log "Step 4/6: Running warmup (${WARMUP_REQUESTS}), funnel traffic (${FUNNEL_ITERATIONS}), and sealed holdouts"
+# 3. Warmup + synthetic signup funnel + sealed holdout scenario bundle.
+log "Step 3/5: Running warmup (${WARMUP_REQUESTS}), funnel traffic (${FUNNEL_ITERATIONS}), and sealed holdouts"
 for svc in "$BASELINE_URL" "$CANDIDATE_URL"; do
   for _ in $(seq 1 "$WARMUP_REQUESTS"); do
     curl -sf "${svc}/q/health" >/dev/null || true
@@ -303,11 +304,15 @@ fi
 # Give Prometheus User Workload Monitoring 2 scrape intervals (10s) to ingest counters.
 sleep 10
 
-# 5. Call kubernetes-agent POST /verify (handles bounded gather_more_evidence re-polls internally).
-log "Step 5/6: Calling ${AGENT_URL}/verify"
+# 4. Call kubernetes-agent POST /verify (handles bounded gather_more_evidence re-polls internally).
+log "Step 4/5: Calling ${AGENT_URL}/verify"
 SPEC_YAML=""
-if [[ -f "dark-factory-spec.yaml" ]]; then
-  SPEC_YAML="$(cat dark-factory-spec.yaml)"
+if [[ -f "$SPEC_FILE" ]]; then
+  SPEC_YAML="$(cat "$SPEC_FILE")"
+else
+  # Read dark-factory-spec.yaml directly from GitHub API without executing PR code.
+  SPEC_YAML="$(gh api "repos/${APP_REPO_SLUG}/contents/dark-factory-spec.yaml?ref=${COMMIT_SHA}" \
+    -H "Accept: application/vnd.github.raw+json" 2>/dev/null || true)"
 fi
 
 VERIFY_PAYLOAD="$(jq -nc \
@@ -348,7 +353,7 @@ ROOT_CAUSE="$(echo "$VERIFY_RESPONSE" | jq -r '.rootCause // "unknown"')"
 ANALYSIS="$(echo "$VERIFY_RESPONSE" | jq -r '.analysis // ""')"
 REMEDIATION_TRIGGERED="$(echo "$VERIFY_RESPONSE" | jq -r '.remediationTriggered // false')"
 
-log "Step 6/6: Verdict action=${ACTION} promote=${PROMOTE} confidence=${CONFIDENCE} remediationTriggered=${REMEDIATION_TRIGGERED}"
+log "Step 5/5: Verdict action=${ACTION} promote=${PROMOTE} confidence=${CONFIDENCE} remediationTriggered=${REMEDIATION_TRIGGERED}"
 log "Root cause: ${ROOT_CAUSE}"
 
 case "$ACTION" in

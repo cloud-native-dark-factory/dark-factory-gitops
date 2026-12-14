@@ -7,5 +7,6 @@ resources:
   - pac-repository.yaml
   - ../ci-holdouts
   - vault-secrets.yaml
+  - preview-build-task.yaml
   - preview-verify-task.yaml
   - preview-verify-pipeline.yaml
