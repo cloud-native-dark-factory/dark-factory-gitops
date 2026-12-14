@@ -24,10 +24,11 @@ spec:
         # on every demo-repo merge and returns any active scenario to this menu.
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:main
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v1.stable
-        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v2.nullpointer
+        #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v2.nullpointer
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v3.memoryleak
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v4.latency
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v5.silent-signup
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:stable-dd27526fa4b65f0a727863b0f56531a5a00cc325
         imagePullPolicy: Always
         ports:
         - name: http
