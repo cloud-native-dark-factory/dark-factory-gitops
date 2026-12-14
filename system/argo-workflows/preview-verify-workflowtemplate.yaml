@@ -97,6 +97,8 @@ spec:
     - name: build-and-push
       serviceAccountName: dark-factory-builder
       automountServiceAccountToken: false
+      executor:
+        serviceAccountName: dark-factory-builder
       inputs:
         parameters:
           - name: repo-url

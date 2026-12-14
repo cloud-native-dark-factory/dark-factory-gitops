@@ -356,7 +356,7 @@ public class bootstrap implements Callable<Integer> {
             // Set CI_REGISTRY_TOKEN to enforce strict separation from repo write credentials.
             String ciRegistryToken = System.getenv("CI_REGISTRY_TOKEN");
             if (ciRegistryToken == null || ciRegistryToken.isBlank()) {
-                printWarn("CI_REGISTRY_TOKEN not set; falling back to GITHUB_TOKEN for secret/argo-rollouts/ci-registry (supply a packages:write-only PAT for strict Step 1 isolation).");
+                printWarning("CI_REGISTRY_TOKEN not set; falling back to GITHUB_TOKEN for secret/argo-rollouts/ci-registry (supply a packages:write-only PAT for strict Step 1 isolation).");
                 ciRegistryToken = githubToken;
             }
             String ciRegistryPayload = String.format("{\"data\":{\"registry_token\":\"%s\"}}", ciRegistryToken);
