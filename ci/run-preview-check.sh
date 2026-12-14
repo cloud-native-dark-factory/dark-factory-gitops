@@ -277,14 +277,15 @@ if [[ -f "$HOLDOUT_FILE" ]]; then
       -H 'Content-Type: application/json' \
       -d "$(jq -nc --arg e "$email" --arg p "$plan" '{email:$e,plan:$p}')" || true)"
     sid="$(echo "$start_resp" | jq -r '.sessionId // empty' 2>/dev/null || true)"
-    completed="false"
     if [[ -n "$sid" ]]; then
       comp_resp="$(curl -sf -X POST "${CANDIDATE_URL}/api/signup/complete" \
         -H 'Content-Type: application/json' \
         -d "$(jq -nc --arg s "$sid" --arg e "$email" --arg p "$plan" '{sessionId:$s,email:$e,plan:$p}')" || true)"
-      completed="$(echo "$comp_resp" | jq -r '.completed // false' 2>/dev/null || echo false)"
+      confirmed="$(echo "$comp_resp" | jq -r '.confirmed // false' 2>/dev/null || echo false)"
+    else
+      confirmed="false"
     fi
-    if [[ "$completed" == "true" ]]; then
+    if [[ "$confirmed" == "true" ]]; then
       passed_cases=$((passed_cases + 1))
     else
       failed_invariants+=("$inv")
@@ -359,13 +360,15 @@ case "$ACTION" in
 
       log "Opening GitOps rollout update PR in ${GITOPS_REPO} for ${CANDIDATE_IMAGE}"
       TMP_GITOPS="$(mktemp -d)"
-      git clone --depth 1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITOPS_REPO}.git" "$TMP_GITOPS"
+      gh auth setup-git
+      gh repo clone "$GITOPS_REPO" "$TMP_GITOPS" -- --depth 1
       (
         cd "$TMP_GITOPS"
         GITOPS_BRANCH="deploy-pr-${PR_NUMBER}-${SHORT_SHA}"
         git checkout -b "$GITOPS_BRANCH"
         FILE="workloads/quarkus-rollouts-demo/base/rollout.yaml"
-        sed -i -E "s|^([[:space:]]*)image: .*$|\1image: ${CANDIDATE_IMAGE}|" "$FILE"
+        sed -E "s|^([[:space:]]*)image: .*$|\1image: ${CANDIDATE_IMAGE}|" "$FILE" > "${FILE}.tmp"
+        mv "${FILE}.tmp" "$FILE"
         git config user.name "dark-factory-ci"
         git config user.email "dark-factory-ci@users.noreply.github.com"
         git add "$FILE"
@@ -381,6 +384,14 @@ Dark-Factory-Attempt: ${ATTEMPT}"
       rm -rf "$TMP_GITOPS"
     fi
     exit 0
+    ;;
+
+  gather_more_evidence)
+    log "Verification remained inconclusive after maxPolls (gather_more_evidence); failing check without opening escalation issue"
+    gh pr comment "$PR_NUMBER" --repo "$APP_REPO_SLUG" --body "Dark Factory preview verification returned **gather_more_evidence** after bounded re-polls (promotion blocked; re-run CI once preview traffic is steady).
+
+- **Holdouts:** ${HOLDOUT_SUMMARY:-n/a}" || true
+    exit 1
     ;;
 
   repair)

@@ -7,7 +7,6 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: dark-factory-holdout-scenarios
-  namespace: argo
   labels:
     app.kubernetes.io/part-of: dark-factory-ci
 data:

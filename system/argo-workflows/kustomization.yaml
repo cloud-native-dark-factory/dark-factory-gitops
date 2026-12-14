@@ -8,3 +8,12 @@ resources:
   - preview-ci-rbac.yaml
   - vault-secrets.yaml
   - preview-verify-workflowtemplate.yaml
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: dark-factory-holdout-scenarios
+    patch: |-
+      - op: add
+        path: /metadata/namespace
+        value: argo

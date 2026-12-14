@@ -6,5 +6,6 @@ namespace: dark-factory-ci
 resources:
   - pac-repository.yaml
   - ../ci-holdouts
+  - vault-secrets.yaml
   - preview-verify-task.yaml
   - preview-verify-pipeline.yaml
