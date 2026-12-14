@@ -1,0 +1,202 @@
+# Primary KubeCon EU / ArgoCon CI runner: two-stage Argo Workflows WorkflowTemplate.
+# Enforces a hard pod boundary between untrusted PR code and trusted verification:
+#   Step 1 (build-and-push): runs ./mvnw test + Jib push in stock ubi10/openjdk-25
+#     under zero-RBAC dark-factory-builder (automountServiceAccountToken=false on main),
+#     with NO holdout mounts and ONLY the packages:write dark-factory-ci-registry token.
+#   Step 2 (preview-verify): runs trusted dark-factory-ci (no JDK/Maven), derives
+#     CANDIDATE_IMAGE deterministically from image-repo + commit-sha, mounts sealed
+#     holdouts read-only, and calls kubernetes-agent POST /verify.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: dark-factory-preview-verify
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: dark-factory-ci
+spec:
+  entrypoint: verify-pr
+  ttlStrategy:
+    secondsAfterCompletion: 1800
+    secondsAfterSuccess: 900
+  arguments:
+    parameters:
+      - name: repo-url
+        value: "https://github.com/cloud-native-dark-factory/dark-factory-dashboard"
+      - name: pr-number
+      - name: pr-branch
+      - name: commit-sha
+      - name: gitops-repo
+        value: "cloud-native-dark-factory/dark-factory-gitops"
+      - name: gitops-ref
+        value: "main"
+      - name: image-repo
+        value: "ghcr.io/cloud-native-dark-factory/dark-factory-dashboard"
+      - name: repair-budget
+        value: "3"
+      - name: auto-merge
+        value: "false"
+  volumes:
+    - name: holdout-scenarios
+      configMap:
+        name: dark-factory-holdout-scenarios
+  templates:
+    - name: verify-pr
+      inputs:
+        parameters:
+          - name: repo-url
+          - name: pr-number
+          - name: pr-branch
+          - name: commit-sha
+          - name: gitops-repo
+          - name: gitops-ref
+          - name: image-repo
+          - name: repair-budget
+          - name: auto-merge
+      steps:
+        - - name: build-and-push
+            template: build-and-push
+            arguments:
+              parameters:
+                - name: repo-url
+                  value: "{{inputs.parameters.repo-url}}"
+                - name: pr-branch
+                  value: "{{inputs.parameters.pr-branch}}"
+                - name: commit-sha
+                  value: "{{inputs.parameters.commit-sha}}"
+                - name: gitops-repo
+                  value: "{{inputs.parameters.gitops-repo}}"
+                - name: gitops-ref
+                  value: "{{inputs.parameters.gitops-ref}}"
+                - name: image-repo
+                  value: "{{inputs.parameters.image-repo}}"
+        - - name: preview-verify
+            template: preview-verify
+            arguments:
+              parameters:
+                - name: repo-url
+                  value: "{{inputs.parameters.repo-url}}"
+                - name: pr-number
+                  value: "{{inputs.parameters.pr-number}}"
+                - name: pr-branch
+                  value: "{{inputs.parameters.pr-branch}}"
+                - name: commit-sha
+                  value: "{{inputs.parameters.commit-sha}}"
+                - name: gitops-repo
+                  value: "{{inputs.parameters.gitops-repo}}"
+                - name: gitops-ref
+                  value: "{{inputs.parameters.gitops-ref}}"
+                - name: image-repo
+                  value: "{{inputs.parameters.image-repo}}"
+                - name: repair-budget
+                  value: "{{inputs.parameters.repair-budget}}"
+                - name: auto-merge
+                  value: "{{inputs.parameters.auto-merge}}"
+
+    # Step 1 — UNTRUSTED PR CODE BOUNDARY
+    # Zero K8s RBAC (dark-factory-builder), no holdouts, no kubectl/gh, registry-only token.
+    - name: build-and-push
+      serviceAccountName: dark-factory-builder
+      automountServiceAccountToken: false
+      inputs:
+        parameters:
+          - name: repo-url
+          - name: pr-branch
+          - name: commit-sha
+          - name: gitops-repo
+          - name: gitops-ref
+          - name: image-repo
+        artifacts:
+          - name: app-source
+            path: /workspace/app
+            git:
+              repo: "{{inputs.parameters.repo-url}}.git"
+              revision: "{{inputs.parameters.pr-branch}}"
+              depth: 1
+          - name: gitops-scripts
+            path: /workspace/gitops
+            git:
+              repo: "https://github.com/{{inputs.parameters.gitops-repo}}.git"
+              revision: "{{inputs.parameters.gitops-ref}}"
+              depth: 1
+      container:
+        image: registry.access.redhat.com/ubi10/openjdk-25:1.24
+        workingDir: /workspace/app
+        command: ["/bin/bash", "-euo", "pipefail", "-c"]
+        args:
+          - exec /workspace/gitops/ci/build-and-push.sh
+        env:
+          - name: COMMIT_SHA
+            value: "{{inputs.parameters.commit-sha}}"
+          - name: IMAGE_REPO
+            value: "{{inputs.parameters.image-repo}}"
+          - name: REGISTRY_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: dark-factory-ci-registry
+                key: registry_token
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2"
+
+    # Step 2 — TRUSTED VERIFICATION BOUNDARY (never executes PR code; mounts sealed holdouts)
+    - name: preview-verify
+      serviceAccountName: dark-factory-ci
+      inputs:
+        parameters:
+          - name: repo-url
+          - name: pr-number
+          - name: pr-branch
+          - name: commit-sha
+          - name: gitops-repo
+          - name: gitops-ref
+          - name: image-repo
+          - name: repair-budget
+          - name: auto-merge
+      container:
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-ci:latest
+        imagePullPolicy: Always
+        command: ["/bin/bash", "-euo", "pipefail", "-c"]
+        args:
+          - |
+            git clone --depth 1 --branch "{{inputs.parameters.gitops-ref}}" \
+              "https://github.com/{{inputs.parameters.gitops-repo}}.git" /tmp/gitops
+            exec /tmp/gitops/ci/run-preview-check.sh
+        env:
+          - name: REPO_URL
+            value: "{{inputs.parameters.repo-url}}"
+          - name: PR_NUMBER
+            value: "{{inputs.parameters.pr-number}}"
+          - name: PR_BRANCH
+            value: "{{inputs.parameters.pr-branch}}"
+          - name: COMMIT_SHA
+            value: "{{inputs.parameters.commit-sha}}"
+          - name: IMAGE_REPO
+            value: "{{inputs.parameters.image-repo}}"
+          - name: GITOPS_REPO
+            value: "{{inputs.parameters.gitops-repo}}"
+          - name: REPAIR_BUDGET
+            value: "{{inputs.parameters.repair-budget}}"
+          - name: AUTO_MERGE
+            value: "{{inputs.parameters.auto-merge}}"
+          - name: HOLDOUT_FILE
+            value: "/etc/dark-factory/holdout/holdout-scenarios.json"
+          - name: GITHUB_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: dark-factory-ci-github
+                key: github_token
+        volumeMounts:
+          - name: holdout-scenarios
+            mountPath: /etc/dark-factory/holdout
+            readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"

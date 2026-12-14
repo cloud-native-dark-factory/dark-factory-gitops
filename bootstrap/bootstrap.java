@@ -352,6 +352,16 @@ public class bootstrap implements Callable<Integer> {
                 githubToken, llmApiKey);
             vaultPost(vaultAddr, "secret/data/argo-rollouts/remediation-agent", remediationPayload, false);
 
+            // Dedicated packages:write-only registry token for untrusted CI Step 1 (Jib push).
+            // Set CI_REGISTRY_TOKEN to enforce strict separation from repo write credentials.
+            String ciRegistryToken = System.getenv("CI_REGISTRY_TOKEN");
+            if (ciRegistryToken == null || ciRegistryToken.isBlank()) {
+                printWarn("CI_REGISTRY_TOKEN not set; falling back to GITHUB_TOKEN for secret/argo-rollouts/ci-registry (supply a packages:write-only PAT for strict Step 1 isolation).");
+                ciRegistryToken = githubToken;
+            }
+            String ciRegistryPayload = String.format("{\"data\":{\"registry_token\":\"%s\"}}", ciRegistryToken);
+            vaultPost(vaultAddr, "secret/data/argo-rollouts/ci-registry", ciRegistryPayload, false);
+
             printStep("Enabling Kubernetes auth method...");
             vaultPost(vaultAddr, "sys/auth/kubernetes", "{\"type\":\"kubernetes\"}", true);
 
@@ -370,10 +380,11 @@ public class bootstrap implements Callable<Integer> {
             // openshift-gitops (service deployment) and the default SA in the
             // sandbox namespace (sandbox pods)
             vaultPut(vaultAddr, "sys/policies/acl/remediation-agent",
-                "{\"policy\":\"path \\\"secret/data/argo-rollouts/remediation-agent\\\" { capabilities = [\\\"read\\\"] }\"}");
+                "{\"policy\":\"path \\\"secret/data/argo-rollouts/remediation-agent\\\" { capabilities = [\\\"read\\\"] }\\n" +
+                "path \\\"secret/data/argo-rollouts/ci-registry\\\" { capabilities = [\\\"read\\\"] }\"}");
             vaultPost(vaultAddr, "auth/kubernetes/role/remediation-agent",
-                String.format("{\"bound_service_account_names\":[\"remediation-agent\",\"default\"]," +
-                    "\"bound_service_account_namespaces\":[\"%s\",\"remediation\"]," +
+                String.format("{\"bound_service_account_names\":[\"remediation-agent\",\"default\",\"dark-factory-ci\"]," +
+                    "\"bound_service_account_namespaces\":[\"%s\",\"remediation\",\"argo\",\"dark-factory-ci\"]," +
                     "\"policies\":[\"remediation-agent\"],\"ttl\":\"1h\"}", namespace), false);
 
             System.out.println();
