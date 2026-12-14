@@ -1,9 +1,11 @@
 # Primary KubeCon EU / ArgoCon CI runner: two-stage Argo Workflows WorkflowTemplate.
 # Enforces a hard pod boundary between untrusted PR code and trusted verification:
 #   Step 1 (build-and-push): runs ./mvnw test + Jib push in stock ubi10/openjdk-25
-#     with automountServiceAccountToken=false, zero K8s RBAC, and NO holdout mounts.
-#   Step 2 (preview-verify): runs trusted dark-factory-ci (no JDK/Maven) mounting
-#     the sealed holdout bundle read-only and calling kubernetes-agent POST /verify.
+#     under zero-RBAC dark-factory-builder (automountServiceAccountToken=false on main),
+#     with NO holdout mounts and ONLY the packages:write dark-factory-ci-registry token.
+#   Step 2 (preview-verify): runs trusted dark-factory-ci (no JDK/Maven), derives
+#     CANDIDATE_IMAGE deterministically from image-repo + commit-sha, mounts sealed
+#     holdouts read-only, and calls kubernetes-agent POST /verify.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
@@ -83,14 +85,15 @@ spec:
                   value: "{{inputs.parameters.gitops-repo}}"
                 - name: gitops-ref
                   value: "{{inputs.parameters.gitops-ref}}"
-                - name: candidate-image
-                  value: "{{steps.build-and-push.outputs.parameters.candidate-image}}"
+                - name: image-repo
+                  value: "{{inputs.parameters.image-repo}}"
                 - name: repair-budget
                   value: "{{inputs.parameters.repair-budget}}"
                 - name: auto-merge
                   value: "{{inputs.parameters.auto-merge}}"
 
-    # Step 1 — UNTRUSTED PR CODE BOUNDARY (no K8s SA token, no holdout mount, no kubectl/gh)
+    # Step 1 — UNTRUSTED PR CODE BOUNDARY
+    # Zero K8s RBAC (dark-factory-builder), no holdouts, no kubectl/gh, registry-only token.
     - name: build-and-push
       serviceAccountName: dark-factory-builder
       automountServiceAccountToken: false
@@ -115,11 +118,6 @@ spec:
               repo: "https://github.com/{{inputs.parameters.gitops-repo}}.git"
               revision: "{{inputs.parameters.gitops-ref}}"
               depth: 1
-      outputs:
-        parameters:
-          - name: candidate-image
-            valueFrom:
-              path: /tmp/candidate-image.txt
       container:
         image: registry.access.redhat.com/ubi10/openjdk-25:1.24
         workingDir: /workspace/app
@@ -131,13 +129,11 @@ spec:
             value: "{{inputs.parameters.commit-sha}}"
           - name: IMAGE_REPO
             value: "{{inputs.parameters.image-repo}}"
-          - name: OUTPUT_IMAGE_FILE
-            value: "/tmp/candidate-image.txt"
           - name: REGISTRY_TOKEN
             valueFrom:
               secretKeyRef:
-                name: dark-factory-ci-github
-                key: github_token
+                name: dark-factory-ci-registry
+                key: registry_token
         resources:
           requests:
             memory: "1Gi"
@@ -157,7 +153,7 @@ spec:
           - name: commit-sha
           - name: gitops-repo
           - name: gitops-ref
-          - name: candidate-image
+          - name: image-repo
           - name: repair-budget
           - name: auto-merge
       container:
@@ -178,8 +174,8 @@ spec:
             value: "{{inputs.parameters.pr-branch}}"
           - name: COMMIT_SHA
             value: "{{inputs.parameters.commit-sha}}"
-          - name: CANDIDATE_IMAGE
-            value: "{{inputs.parameters.candidate-image}}"
+          - name: IMAGE_REPO
+            value: "{{inputs.parameters.image-repo}}"
           - name: GITOPS_REPO
             value: "{{inputs.parameters.gitops-repo}}"
           - name: REPAIR_BUDGET

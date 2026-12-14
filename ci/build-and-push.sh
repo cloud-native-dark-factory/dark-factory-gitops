@@ -22,6 +22,11 @@ set -euo pipefail
 : "${COMMIT_SHA:?COMMIT_SHA is required}"
 : "${REGISTRY_TOKEN:?REGISTRY_TOKEN is required}"
 
+if [[ ! "$COMMIT_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+  echo "Invalid COMMIT_SHA: must be 7-40 hex characters" >&2
+  exit 1
+fi
+
 SHORT_SHA="${COMMIT_SHA:0:12}"
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/cloud-native-dark-factory/dark-factory-dashboard}"
 REGISTRY_USER="${REGISTRY_USER:-x-access-token}"
@@ -38,7 +43,4 @@ printf '[%s] Step 1 (untrusted build): running ./mvnw test and pushing %s via Ji
   -Dquarkus.container-image.username="${REGISTRY_USER}" \
   -Dquarkus.container-image.password="${REGISTRY_TOKEN}"
 
-if [[ -n "${OUTPUT_IMAGE_FILE:-}" ]]; then
-  printf '%s' "$CANDIDATE_IMAGE" > "$OUTPUT_IMAGE_FILE"
-fi
 printf '[%s] Built and pushed %s\n' "$(date -u +%H:%M:%S)" "$CANDIDATE_IMAGE"

@@ -1,6 +1,8 @@
 # Pipelines-as-Code Repository CR for Red Hat OpenShift Pipelines.
 # Watches pull requests on cloud-native-dark-factory/dark-factory-dashboard and
-# invokes dark-factory-preview-verify using the shared ci/run-preview-check.sh.
+# invokes dark-factory-preview-verify using the shared two-stage CI scripts.
+# Note: create Secret `dark-factory-ci-webhook` (key `webhook_secret`) in
+# `dark-factory-ci` when registering the GitHub webhook for Pipelines-as-Code.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -18,5 +20,5 @@ spec:
       name: dark-factory-ci-github
       key: github_token
     webhook_secret:
-      name: dark-factory-ci-github
+      name: dark-factory-ci-webhook
       key: webhook_secret

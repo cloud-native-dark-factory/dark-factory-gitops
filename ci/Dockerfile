@@ -7,7 +7,7 @@ ARG TARGETARCH=amd64
 ARG KUBECTL_VERSION=v1.35.3
 ARG GH_VERSION=2.83.2
 
-RUN microdnf install -y git jq tar gzip shadow-utils \
+RUN microdnf install -y curl-minimal git jq tar gzip shadow-utils \
     && microdnf clean all \
     && useradd -m -u 1001 ci
 

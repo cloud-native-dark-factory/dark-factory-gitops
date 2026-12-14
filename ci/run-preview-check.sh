@@ -44,6 +44,17 @@ set -euo pipefail
 : "${GITHUB_TOKEN:?GITHUB_TOKEN is required}"
 
 export GH_TOKEN="$GITHUB_TOKEN"
+
+# Validate trusted inputs before interpolating into YAML manifests or sed expressions.
+if [[ ! "$COMMIT_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+  echo "Invalid COMMIT_SHA: must be 7-40 hex characters" >&2
+  exit 1
+fi
+if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+  echo "Invalid PR_NUMBER: must be numeric" >&2
+  exit 1
+fi
+
 SHORT_SHA="${COMMIT_SHA:0:12}"
 REPAIR_BUDGET="${REPAIR_BUDGET:-3}"
 AGENT_URL="${AGENT_URL:-http://kubernetes-agent.openshift-gitops.svc.cluster.local:8080}"
@@ -51,8 +62,15 @@ GITOPS_REPO="${GITOPS_REPO:-cloud-native-dark-factory/dark-factory-gitops}"
 PROD_NAMESPACE="${PROD_NAMESPACE:-quarkus-demo}"
 PROD_ROLLOUT="${PROD_ROLLOUT:-quarkus-demo}"
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/cloud-native-dark-factory/dark-factory-dashboard}"
+if [[ ! "$IMAGE_REPO" =~ ^[a-zA-Z0-9._/-]+$ ]]; then
+  echo "Invalid IMAGE_REPO: contains disallowed characters" >&2
+  exit 1
+fi
+
+# Always compute CANDIDATE_IMAGE deterministically in the trusted Step 2 pod —
+# never trust an image reference written by Step 1's untrusted PR test container.
 CANDIDATE_TAG="pr-${SHORT_SHA}"
-CANDIDATE_IMAGE="${CANDIDATE_IMAGE:-${IMAGE_REPO}:${CANDIDATE_TAG}}"
+CANDIDATE_IMAGE="${IMAGE_REPO}:${CANDIDATE_TAG}"
 SPEC_FILE="${SPEC_FILE:-dark-factory-spec.yaml}"
 HOLDOUT_FILE="${HOLDOUT_FILE:-/etc/dark-factory/holdout/holdout-scenarios.json}"
 AUTO_MERGE="${AUTO_MERGE:-false}"

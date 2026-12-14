@@ -1,6 +1,6 @@
 # Red Hat Summit CI overlay: two-stage OpenShift Pipelines (Tekton) Pipeline.
-# Separates untrusted PR build/test (no holdouts) from trusted preview verify
-# (sealed holdouts mounted read-only, never executes PR code).
+# Separates untrusted PR build/test (no holdouts, registry-only token) from
+# trusted preview verify (sealed holdouts mounted read-only, never runs PR code).
 apiVersion: tekton.dev/v1
 kind: Pipeline
 metadata:
@@ -70,7 +70,7 @@ spec:
           value: $(params.pr-branch)
         - name: commit-sha
           value: $(params.commit-sha)
-        - name: candidate-image
-          value: $(tasks.build-and-push.results.candidate-image)
+        - name: image-repo
+          value: $(params.image-repo)
         - name: auto-merge
           value: $(params.auto-merge)

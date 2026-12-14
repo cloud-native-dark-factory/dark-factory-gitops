@@ -1,6 +1,6 @@
 # Red Hat Summit CI overlay — Step 1 (UNTRUSTED PR CODE BOUNDARY):
 # Runs ./mvnw test and daemonless Jib push in stock ubi10/openjdk-25 without
-# mounting sealed holdouts or exposing kubectl/gh.
+# mounting sealed holdouts, kubectl/gh, or repo write credentials.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -21,9 +21,6 @@ spec:
     - name: gitops-ref
       type: string
       default: "main"
-  results:
-    - name: candidate-image
-      description: Immutable pr-<sha> OCI image reference built with Jib
   workspaces:
     - name: source
   steps:
@@ -42,13 +39,11 @@ spec:
           value: $(params.commit-sha)
         - name: IMAGE_REPO
           value: $(params.image-repo)
-        - name: OUTPUT_IMAGE_FILE
-          value: $(results.candidate-image.path)
         - name: REGISTRY_TOKEN
           valueFrom:
             secretKeyRef:
-              name: dark-factory-ci-github
-              key: github_token
+              name: dark-factory-ci-registry
+              key: registry_token
       script: |
         #!/usr/bin/env bash
         set -euo pipefail

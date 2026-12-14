@@ -1,6 +1,7 @@
 # Red Hat Summit CI overlay — Step 2 (TRUSTED VERIFICATION BOUNDARY):
-# Never executes PR code; mounts sealed holdouts read-only and invokes the
-# shared ci/run-preview-check.sh script in the minimal dark-factory-ci image.
+# Never executes PR code; derives CANDIDATE_IMAGE deterministically from
+# image-repo + commit-sha, mounts sealed holdouts read-only, and runs
+# ci/run-preview-check.sh in the minimal dark-factory-ci image.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -18,8 +19,9 @@ spec:
       type: string
     - name: commit-sha
       type: string
-    - name: candidate-image
+    - name: image-repo
       type: string
+      default: "ghcr.io/cloud-native-dark-factory/dark-factory-dashboard"
     - name: gitops-repo
       type: string
       default: "cloud-native-dark-factory/dark-factory-gitops"
@@ -48,8 +50,8 @@ spec:
           value: $(params.pr-branch)
         - name: COMMIT_SHA
           value: $(params.commit-sha)
-        - name: CANDIDATE_IMAGE
-          value: $(params.candidate-image)
+        - name: IMAGE_REPO
+          value: $(params.image-repo)
         - name: GITOPS_REPO
           value: $(params.gitops-repo)
         - name: REPAIR_BUDGET
