@@ -8,6 +8,7 @@ resources:
   - preview-ci-rbac.yaml
   - vault-secrets.yaml
   - preview-verify-workflowtemplate.yaml
+  - experiment-workflowtemplate.yaml
 
 patches:
   - target:

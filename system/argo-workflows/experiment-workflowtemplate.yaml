@@ -1,0 +1,88 @@
+# Argo Workflows WorkflowTemplate for autonomous A/B business-metric
+# experimentation. Runs strictly inside the trusted dark-factory-ci image
+# (never executes untrusted PR code) and promotes winning variants via GitOps.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: dark-factory-experiment
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: dark-factory-ci
+spec:
+  serviceAccountName: dark-factory-ci
+  entrypoint: run-experiment
+  ttlStrategy:
+    secondsAfterCompletion: 1800
+    secondsAfterSuccess: 900
+  arguments:
+    parameters:
+      - name: experiment-name
+        value: "streamline-trial-signup"
+      - name: baseline-variant
+        value: "baseline"
+      - name: candidate-variant
+        value: "single-step"
+      - name: baseline-image
+        value: "ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v1.stable"
+      - name: candidate-image
+        value: "ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v6.single-step"
+      - name: gitops-repo
+        value: "cloud-native-dark-factory/dark-factory-gitops"
+      - name: gitops-ref
+        value: "main"
+      - name: duration-seconds
+        value: "180"
+      - name: auto-merge
+        value: "false"
+  templates:
+    - name: run-experiment
+      inputs:
+        parameters:
+          - name: experiment-name
+          - name: baseline-variant
+          - name: candidate-variant
+          - name: baseline-image
+          - name: candidate-image
+          - name: gitops-repo
+          - name: gitops-ref
+          - name: duration-seconds
+          - name: auto-merge
+      container:
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-ci:latest
+        imagePullPolicy: Always
+        command: ["/bin/bash", "-e", "-u", "-o", "pipefail", "-c"]
+        args:
+          - |
+            export GH_TOKEN="$GITHUB_TOKEN"
+            gh auth setup-git
+            gh repo clone "{{inputs.parameters.gitops-repo}}" /tmp/gitops -- --depth 1 --branch "{{inputs.parameters.gitops-ref}}"
+            exec /tmp/gitops/ci/run-experiment.sh
+        env:
+          - name: EXPERIMENT_NAME
+            value: "{{inputs.parameters.experiment-name}}"
+          - name: BASELINE_VARIANT
+            value: "{{inputs.parameters.baseline-variant}}"
+          - name: CANDIDATE_VARIANT
+            value: "{{inputs.parameters.candidate-variant}}"
+          - name: BASELINE_IMAGE
+            value: "{{inputs.parameters.baseline-image}}"
+          - name: CANDIDATE_IMAGE
+            value: "{{inputs.parameters.candidate-image}}"
+          - name: GITOPS_REPO
+            value: "{{inputs.parameters.gitops-repo}}"
+          - name: DURATION_SECONDS
+            value: "{{inputs.parameters.duration-seconds}}"
+          - name: AUTO_MERGE
+            value: "{{inputs.parameters.auto-merge}}"
+          - name: GITHUB_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: dark-factory-ci-github
+                key: github_token
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
