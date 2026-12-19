@@ -1,4 +1,4 @@
-# Phase 5 Argo Workflows WorkflowTemplate for autonomous A/B business-metric
+# Argo Workflows WorkflowTemplate for autonomous A/B business-metric
 # experimentation. Runs strictly inside the trusted dark-factory-ci image
 # (never executes untrusted PR code) and promotes winning variants via GitOps.
 apiVersion: argoproj.io/v1alpha1

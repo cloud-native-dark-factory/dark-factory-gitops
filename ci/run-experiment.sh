@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI-agnostic Phase 5 A/B experiment orchestrator.
+# CI-agnostic A/B experiment orchestrator.
 # Launches a two-variant Argo Rollouts Experiment (baseline vs candidate),
 # polls kubernetes-agent POST /experiment/evaluate for statistical conversion
 # lift and System One health guardrails, and either promotes the winning image
