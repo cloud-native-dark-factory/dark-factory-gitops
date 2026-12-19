@@ -20,26 +20,71 @@ The plugin defaults to automatic decisions, but the Quarkus demo enables the unc
 
 ### From evidence to a rollout decision
 
-The evidence collectors run concurrently without an LLM. The analysis model uses their combined report, and the optional grader can request one second opinion over the same evidence. The final decision and effective confidence determine whether the rollout continues, aborts, or pauses.
+The four evidence collectors (`DiagnosticsDataAgent`, `MetricsDataAgent`, `RolloutStatusDataAgent`, and `PrometheusDataAgent` querying OpenShift Thanos Querier) run concurrently without an LLM. The analysis model evaluates their combined report, and `AnalysisGrader` calls self-hosted Ollaya (`/v1/systemone`) with three parallel atomic questions (`conclusion_contradicted`, `evidence_sufficient`, `failure_mode`). `FactoryDecisionPolicy` combines those probabilities with the `0.15` category margin and repair budget to route to `promote`, `gather_more_evidence`, `repair`, or `stop`.
 
 ```mermaid
+%%{init: {'look':'handDrawn','theme':'neutral','themeVariables': {'lineColor':'#4A4035','fontFamily':'ui-sans-serif, system-ui'}}}%%
 flowchart TD
-    request[Analysis request] --> logs[Pod logs and diagnostics]
-    request --> metrics[Application metrics]
-    request --> status[Rollout status]
-    logs --> evidence[Combine evidence]
-    metrics --> evidence
-    status --> evidence
-    evidence --> model[Analysis model]
-    model --> grade[Optional decision-model grade]
-    grade --> dispute{Contradicted and second<br/>opinion configured?}
-    dispute -->|Yes| second[Second-opinion model<br/>then re-grade once]
-    dispute -->|No| decision{Final decision}
-    second --> decision
-    decision -->|Rollback| abort[Abort canary]
-    decision -->|Promote| gate{Pause gate enabled and<br/>effective confidence below threshold?}
-    gate -->|Yes| pause[Pause at current traffic weight<br/>for human review]
-    gate -->|No| continue[Allow rollout to continue]
+    REQ(["POST /analyze or /verify"])
+    LOGS["Pod logs and events"]
+    MET["Per-pod /q/metrics"]
+    STAT["Rollout status"]
+    PROM["Prometheus / Thanos<br/>signup conversion + z-score"]
+    COMB["Combine diagnosticData"]
+    LLM["AnalysisAgent (1 LLM pass)"]
+    GRADE["Ollaya /v1/systemone<br/>3 parallel atomic questions"]
+    ESC{"Contradicted?"}
+    SECOND["Second-opinion model<br/>re-analyze once"]
+    POL{"FactoryDecisionPolicy<br/>+ PauseGate"}
+    PROMOTE(["Promote / advance step"])
+    GATHER(["Gather more evidence<br/>wait and re-poll"])
+    REPAIR(["Rollback + async A2A<br/>Sandbox PR"])
+    STOP(["Abort + GitHub<br/>triage issue"])
+
+    REQ --> LOGS & MET & STAT & PROM
+    LOGS & MET & STAT & PROM --> COMB --> LLM --> GRADE --> ESC
+    ESC -->|yes| SECOND --> POL
+    ESC -->|no| POL
+    POL -->|healthy + sufficient| PROMOTE
+    POL -->|thin early sample| GATHER
+    POL -->|code or business bug<br/>margin >= 0.15 + budget| REPAIR
+    POL -->|operational, ambiguous,<br/>or budget exhausted| STOP
+
+    style REQ fill:#E8DCC4,stroke:#6B5B45
+    style PROM fill:#E0F2FE,stroke:#0284C7
+    style GRADE fill:#FFF3E0,stroke:#E65100
+    style ESC fill:#FFF8DC,stroke:#C4A000
+    style SECOND fill:#E8D4F0,stroke:#755A8F
+    style POL fill:#EFF6FF,stroke:#1D4ED8,stroke-width:2px
+    style PROMOTE fill:#D8F0D8,stroke:#3D7A3D,stroke-width:2px
+    style GATHER fill:#FEF3C7,stroke:#D97706,stroke-width:2px
+    style REPAIR fill:#DBEAFE,stroke:#2563EB,stroke-width:2px
+    style STOP fill:#F5D0D0,stroke:#A04040,stroke-width:2px
+```
+
+### Pre-merge CI trust boundary
+
+Both Argo Workflows (`system/argo-workflows/`) and OpenShift Pipelines / Tekton (`system/tekton-ci/`) execute the same two-stage pipeline without Java changes: Stage 1 runs untrusted PR code (`ci/build-and-push.sh`) in stock `ubi10/openjdk-25:1.24` with `automountServiceAccountToken: false`, zero cluster RBAC, and no holdouts, while Stage 2 runs `ci/run-preview-check.sh` in minimal `dark-factory-ci:latest` with read-only sealed holdouts (`system/ci-holdouts/`) and calls `kubernetes-agent POST /verify`.
+
+```mermaid
+%%{init: {'look':'handDrawn','theme':'neutral','themeVariables': {'lineColor':'#4A4035','fontFamily':'ui-sans-serif, system-ui'}}}%%
+flowchart LR
+    PR(["Pull Request"])
+    S1["Stage 1: dark-factory-builder<br/>./mvnw test + Jib push<br/>no SA token, no RBAC, no holdouts"]
+    IMG[("Immutable GHCR tag<br/>candidate:pr-N")]
+    S2["Stage 2: dark-factory-ci<br/>read-only sealed holdouts<br/>ephemeral preview + POST /verify"]
+    WIN(["Auto-merge PR<br/>update rollout.yaml"])
+    FIX(["Sanitized A2A repair<br/>holdouts stripped"])
+
+    PR --> S1 --> IMG --> S2
+    S2 -->|promote| WIN
+    S2 -->|repair| FIX
+
+    style S1 fill:#FEF3C7,stroke:#D97706,stroke-dasharray:5 5
+    style IMG fill:#F3E8FF,stroke:#7C3AED
+    style S2 fill:#E0F2FE,stroke:#0284C7,stroke-width:2px
+    style WIN fill:#D8F0D8,stroke:#3D7A3D,stroke-width:2px
+    style FIX fill:#DBEAFE,stroke:#2563EB,stroke-width:2px
 ```
 
 A missing grader or a neutral grade preserves the model's self-reported confidence. A contradicted final conclusion lowers the effective confidence used by the pause gate. The HTTP response still carries the model's self-reported confidence.
@@ -51,6 +96,7 @@ The remediation service validates the repository against its allow-list before d
 The service owns the A2A task and GitHub PR or issue creation, while the sandbox owns code execution and test verification.
 
 ```mermaid
+%%{init: {'look':'handDrawn','theme':'neutral'}}%%
 sequenceDiagram
     participant Analysis as Analysis agent
     participant Service as Remediation service
@@ -88,9 +134,11 @@ The sandbox has a read-only root filesystem, no service-account token, and no Ku
 
 The namespaces separate the services from the code they execute:
 
-- `openshift-gitops` contains Argo CD, Argo Rollouts and its plugin, the analysis agent, the remediation service, and Vault.
-- `quarkus-demo` contains the stable and canary application pods.
-- `remediation` contains the sandbox pods and their credentials.
+- `openshift-ingress` contains the OpenShift Gateway API `Gateway` (`dark-factory-gateway`).
+- `openshift-gitops` contains Argo CD, Argo Rollouts with the `metric-ai` and `gatewayAPI` plugins, `kubernetes-agent`, `remediation-agent`, self-hosted Ollaya (`/v1/systemone`), and Vault.
+- `argo` (or `openshift-pipelines` for the Tekton overlay) runs the two-stage CI preview and experiment workflows (`dark-factory-builder` and `dark-factory-ci`).
+- `quarkus-demo` contains the stable, canary, and experiment application pods, `HTTPRoute`, and 5s `PodMonitor`.
+- `remediation` contains the isolated sandbox pods and their credentials.
 - `agent-sandbox-system` contains the Agent Sandbox operator installation.
 
 ## Prerequisites

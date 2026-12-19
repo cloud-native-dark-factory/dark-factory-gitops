@@ -30,7 +30,7 @@ system/
   progressive-delivery-controller/   # Argo Rollouts + AI plugin (RolloutManager + ConfigMap)
   kubernetes-agent/
     deployment.yaml                  # Quarkus agent (512Mi–2Gi)
-    configmap.yaml                   # AI model and self-hosted Ollaya System One config
+    configmap.yaml                   # AI model and self-hosted Ollaya decision model config
     secret.yaml.template             # Credentials template — NOT managed by GitOps
     rbac.yaml                        # ClusterRole: read pods/logs/events/rollouts; Role: read own secret, pause rollouts
     service.yaml                     # ClusterIP :8080

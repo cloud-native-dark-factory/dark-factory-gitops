@@ -2,7 +2,7 @@
 # CI-agnostic A/B experiment orchestrator.
 # Launches a two-variant Argo Rollouts Experiment (baseline vs candidate),
 # polls kubernetes-agent POST /experiment/evaluate for statistical conversion
-# lift and System One health guardrails, and either promotes the winning image
+# lift and decision-model health guardrails, and either promotes the winning image
 # into dark-factory-gitops/workloads/quarkus-rollouts-demo/base/rollout.yaml
 # or discards the candidate cleanly without degrading production.
 #
