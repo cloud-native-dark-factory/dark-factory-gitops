@@ -8,7 +8,7 @@ metadata:
   name: ollaya-systemone-runtime
   namespace: openshift-gitops
   annotations:
-    openshift.io/display-name: Ollaya System One Decision Runtime
+    openshift.io/display-name: Ollaya Decision Model Runtime
 spec:
   multiModel: false
   supportedModelFormats:
