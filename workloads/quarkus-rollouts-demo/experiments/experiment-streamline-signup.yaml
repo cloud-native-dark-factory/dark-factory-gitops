@@ -85,6 +85,7 @@ spec:
             variant: baseline
         spec:
           serviceAccountName: quarkus-demo
+          automountServiceAccountToken: false
           containers:
             - name: quarkus-demo
               image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v1.stable
@@ -109,6 +110,7 @@ spec:
             variant: single-step
         spec:
           serviceAccountName: quarkus-demo
+          automountServiceAccountToken: false
           containers:
             - name: quarkus-demo
               image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v6.single-step

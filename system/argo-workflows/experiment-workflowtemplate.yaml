@@ -50,11 +50,12 @@ spec:
       container:
         image: ghcr.io/cloud-native-dark-factory/dark-factory-ci:latest
         imagePullPolicy: Always
-        command: ["/bin/bash", "-euo", "pipefail", "-c"]
+        command: ["/bin/bash", "-e", "-u", "-o", "pipefail", "-c"]
         args:
           - |
-            git clone --depth 1 --branch "{{inputs.parameters.gitops-ref}}" \
-              "https://github.com/{{inputs.parameters.gitops-repo}}.git" /tmp/gitops
+            export GH_TOKEN="$GITHUB_TOKEN"
+            gh auth setup-git
+            gh repo clone "{{inputs.parameters.gitops-repo}}" /tmp/gitops -- --depth 1 --branch "{{inputs.parameters.gitops-ref}}"
             exec /tmp/gitops/ci/run-experiment.sh
         env:
           - name: EXPERIMENT_NAME

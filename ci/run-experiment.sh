@@ -55,6 +55,12 @@ for img in "$BASELINE_IMAGE" "$CANDIDATE_IMAGE"; do
     exit 1
   fi
 done
+for slug in "$APP_REPO" "$GITOPS_REPO"; do
+  if [[ ! "$slug" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]; then
+    echo "Invalid GitHub repo slug: $slug" >&2
+    exit 1
+  fi
+done
 
 KUBECTL="${KUBECTL:-$(command -v oc || command -v kubectl)}"
 
@@ -68,13 +74,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. Load dark-factory-spec.yaml (local file if present, otherwise read-only from GitHub).
+# 1. Load dark-factory-spec.yaml (local file if present, otherwise decoded from GitHub contents API).
 SPEC_YAML=""
 if [[ -f "${SPEC_FILE:-dark-factory-spec.yaml}" ]]; then
   SPEC_YAML="$(cat "${SPEC_FILE:-dark-factory-spec.yaml}")"
 elif command -v gh >/dev/null 2>&1 && [[ -n "${GH_TOKEN:-}" ]]; then
   SPEC_YAML="$(gh api "repos/${APP_REPO}/contents/dark-factory-spec.yaml" \
-    -H "Accept: application/vnd.github.raw+json" 2>/dev/null || true)"
+    --jq '.content | gsub("\n"; "") | @base64d' 2>/dev/null || true)"
 fi
 
 # 2. Launch two-variant Argo Rollouts Experiment.
@@ -105,6 +111,7 @@ spec:
             variant: ${BASELINE_VARIANT}
         spec:
           serviceAccountName: quarkus-demo
+          automountServiceAccountToken: false
           containers:
             - name: quarkus-demo
               image: ${BASELINE_IMAGE}
@@ -128,6 +135,7 @@ spec:
             variant: ${CANDIDATE_VARIANT}
         spec:
           serviceAccountName: quarkus-demo
+          automountServiceAccountToken: false
           containers:
             - name: quarkus-demo
               image: ${CANDIDATE_IMAGE}
@@ -170,15 +178,30 @@ while true; do
       finalMeasurement: $final
     }')"
 
-  RESPONSE="$(curl -sf -X POST "${AGENT_URL}/experiment/evaluate" \
+  RESP_FILE="$(mktemp)"
+  HTTP_CODE="$(curl -s -o "$RESP_FILE" -w '%{http_code}' -X POST "${AGENT_URL}/experiment/evaluate" \
     -H 'Content-Type: application/json' \
-    -d "$PAYLOAD")"
+    -d "$PAYLOAD" || echo "000")"
+  RESPONSE="$(cat "$RESP_FILE" 2>/dev/null || true)"
+  rm -f "$RESP_FILE"
+
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    ERR_MSG="$(echo "$RESPONSE" | jq -r '.error // empty' 2>/dev/null || true)"
+    REASON="Agent returned HTTP ${HTTP_CODE}${ERR_MSG:+: ${ERR_MSG}}"
+    log "Evaluate (final=${FINAL}): ${REASON}"
+    if [[ "$HTTP_CODE" =~ ^4[0-9][0-9]$ || "$FINAL" == "true" ]]; then
+      DECISION="discard"
+      break
+    fi
+    sleep "$POLL_INTERVAL"
+    continue
+  fi
 
   DECISION="$(echo "$RESPONSE" | jq -r '.decision // "discard"')"
   WINNER="$(echo "$RESPONSE" | jq -r '.winner // "none"')"
   LIFT="$(echo "$RESPONSE" | jq -r '.lift // 0')"
   ZSCORE="$(echo "$RESPONSE" | jq -r '.zScore // 0')"
-  REASON="$(echo "$RESPONSE" | jq -r '.reason // ""')"
+  REASON="$(echo "$RESPONSE" | jq -r '.reason // ""' | tr '\r\n' ' ')"
 
   log "Evaluate (final=${FINAL}): decision=${DECISION} winner=${WINNER} lift=${LIFT} z=${ZSCORE} (${REASON})"
 
