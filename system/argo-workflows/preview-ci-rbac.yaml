@@ -1,6 +1,8 @@
 # Two-boundary ServiceAccounts and least-privilege RBAC for Argo Workflows CI:
-#   1. dark-factory-builder: zero Kubernetes RBAC, automountServiceAccountToken=false
-#      (runs untrusted PR ./mvnw test + Jib push in Step 1).
+#   1. dark-factory-builder: zero workload/secret RBAC (only Argo Emissary
+#      workflowtaskresults). The build-and-push template sets
+#      automountServiceAccountToken: false so the untrusted `main` container
+#      never receives a token while Argo's `init`/`wait` sidecars still work.
 #   2. dark-factory-ci: scoped preview RBAC with no Secret access, no pods/exec,
 #      and read-only pods (runs trusted Step 2 preview deploy + sealed holdouts).
 apiVersion: v1
@@ -8,7 +10,6 @@ kind: ServiceAccount
 metadata:
   name: dark-factory-builder
   namespace: argo
-automountServiceAccountToken: false
 ---
 apiVersion: v1
 kind: ServiceAccount
