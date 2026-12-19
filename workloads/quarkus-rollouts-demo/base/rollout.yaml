@@ -28,7 +28,7 @@ spec:
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v3.memoryleak
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v4.latency
         #image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:v5.silent-signup
-        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:stable-dd27526fa4b65f0a727863b0f56531a5a00cc325
+        image: ghcr.io/cloud-native-dark-factory/dark-factory-dashboard:stable-87a3495ac8cebb504883af4b47ca9b0dcbb2fc68
         imagePullPolicy: Always
         ports:
         - name: http
